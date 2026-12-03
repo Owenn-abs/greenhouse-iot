@@ -1,0 +1,19 @@
+# Smart Greenhouse IoT - Gateway
+#
+# Hardware: Raspberry Pi 4 Model B (4GB RAM)
+# OS: Raspberry Pi OS Lite (Legacy, 64-bit)
+# Distribution: Debian 12 (Bookworm)
+# Architecture: aarch64
+# Python: 3.11.x
+#
+# System dependencies:
+# - Eclipse Mosquitto 2.0.x
+# - Mosquitto Clients
+# - systemd
+# - SQLite 3
+
+# MQTT communication
+paho-mqtt>=2.1.0,<3.0
+
+# Environment configuration
+python-dotenv

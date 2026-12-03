@@ -1,0 +1,10 @@
+.env
+secrets.h
+.venv/
+__pycache__/
+.pio/
+*.dmp
+*-backup.bin
+*.db
+*.db-wal
+*.db-shm

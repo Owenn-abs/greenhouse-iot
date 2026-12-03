@@ -1,6 +1,6 @@
 # Node B: DHT20 does not report under Tasmota 16.0.0
 
-Status: the root cause is known. No fix is applied yet.
+Status: the root cause is known. The workaround is in [solution_implemented.md](solution_implemented.md).
 
 ## Summary
 

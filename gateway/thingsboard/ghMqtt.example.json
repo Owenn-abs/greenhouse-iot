@@ -1,0 +1,118 @@
+{
+  "broker": {
+    "host": "host.docker.internal",
+    "port": 1883,
+    "version": 4,
+    "clientId": "gh-tb-connector",
+    "security": {
+      "type": "basic",
+      "username": "gh",
+      "password": ""
+    },
+    "maxNumberOfWorkers": 100,
+    "maxMessageNumberPerWorker": 10
+  },
+  "mapping": [
+    {
+      "topicFilter": "tele/gh-node-b/SENSOR",
+      "subscriptionQos": 1,
+      "converter": {
+        "type": "json",
+        "deviceInfo": {
+          "deviceNameExpression": "gh-node-b",
+          "deviceNameExpressionSource": "constant",
+          "deviceProfileExpressionSource": "constant",
+          "deviceProfileExpression": "greenhouse-node"
+        },
+        "attributes": [],
+        "timeseries": [
+          {
+            "key": "temperature",
+            "type": "double",
+            "value": "${DHT20.Temperature}"
+          },
+          {
+            "key": "humidity",
+            "type": "double",
+            "value": "${DHT20.Humidity}"
+          },
+          {
+            "key": "soil_raw",
+            "type": "integer",
+            "value": "${ANALOG.A1}"
+          }
+        ]
+      }
+    },
+    {
+      "topicFilter": "gh/node-a/telemetry",
+      "subscriptionQos": 1,
+      "converter": {
+        "type": "json",
+        "deviceInfo": {
+          "deviceNameExpression": "gh-node-a",
+          "deviceNameExpressionSource": "constant",
+          "deviceProfileExpressionSource": "constant",
+          "deviceProfileExpression": "greenhouse-node"
+        },
+        "attributes": [],
+        "timeseries": [
+          {
+            "key": "pump",
+            "type": "integer",
+            "value": "${pump}"
+          },
+          {
+            "key": "fan",
+            "type": "integer",
+            "value": "${fan}"
+          },
+          {
+            "key": "mode",
+            "type": "string",
+            "value": "${mode}"
+          },
+          {
+            "key": "simulated",
+            "type": "boolean",
+            "value": "${simulated}"
+          }
+        ]
+      }
+    }
+  ],
+  "requestsMapping": {
+    "connectRequests": [],
+    "disconnectRequests": [],
+    "attributeRequests": [],
+    "attributeUpdates": [],
+    "serverSideRpc": [
+      {
+        "type": "oneWay",
+        "deviceNameFilter": "^gh-node-a$",
+        "methodFilter": "^setFan$",
+        "requestTopicExpression": "gh/node-a/cmd",
+        "valueExpression": "{\"method\":\"setFan\",\"params\":${params}}"
+      },
+      {
+        "type": "oneWay",
+        "deviceNameFilter": "^gh-node-a$",
+        "methodFilter": "^setPump$",
+        "requestTopicExpression": "gh/node-a/cmd",
+        "valueExpression": "{\"method\":\"setPump\",\"params\":${params}}"
+      },
+      {
+        "type": "oneWay",
+        "deviceNameFilter": "^gh-node-a$",
+        "methodFilter": "^setMode$",
+        "requestTopicExpression": "gh/node-a/cmd",
+        "valueExpression": "{\"method\":\"setMode\",\"params\":${params}}"
+      }
+    ]
+  },
+  "logLevel": "INFO",
+  "name": "gh-mqtt",
+  "enableRemoteLogging": false,
+  "id": "9bcbb86e-76c2-4fb1-8a0a-42a5c4c2893e",
+  "configVersion": "3.8.5"
+}

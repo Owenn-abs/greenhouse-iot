@@ -1,0 +1,45 @@
+#include <Arduino.h>
+#include "control_task.h"
+#include "network.h"
+#include "sensors.h"
+#include "settings.h"
+#include "telemetry.h"
+
+namespace {
+Settings settings;
+Readings sensors;
+}
+
+void setup() {
+    setupOutputPins();
+    Serial.begin(115200);
+    Serial.printf("gh-node-a | flash=%u PSRAM=%u bytes | %s\n",
+                  ESP.getFlashChipSize(), ESP.getPsramSize(), GH_DRIVE_LOADS ? "LIVE" : "BENCH");
+
+    // Start the pump control task before accepting MQTT commands.
+    if (!startControlTask() || !beginSettings(settings)) {
+        Serial.println("Control startup failed; outputs OFF");
+        while (true) {
+            delay(1000);
+        }
+    }
+
+    beginSensors();
+    startNetwork();
+}
+
+void loop() {
+    if (applyPendingAttributes(settings)) {
+        requestTelemetry();
+    }
+
+    reconnectWifiIfNeeded();
+    readSensorsIfDue(sensors);
+
+    Controller state;
+    if (getLatestState(state)) {
+        reportIfDue(state, sensors, settings.period);
+    }
+
+    delay(5);
+}

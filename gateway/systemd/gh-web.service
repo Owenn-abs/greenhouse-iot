@@ -1,0 +1,29 @@
+[Unit]
+Description=Greenhouse local web dashboard
+Wants=network-online.target mosquitto.service gh-gateway-monitor.service
+After=network-online.target mosquitto.service
+
+[Service]
+User=gh-web
+Group=gh-web
+WorkingDirectory=/opt/gh-web
+EnvironmentFile=/etc/gh-web/web.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/gh-web/venv/bin/python -B -m web.main
+Restart=on-failure
+RestartSec=4
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+InaccessiblePaths=-/run/docker.sock -/var/lib/docker
+
+[Install]
+WantedBy=multi-user.target

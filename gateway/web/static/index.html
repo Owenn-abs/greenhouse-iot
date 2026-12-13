@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Greenhouse</title>
+    <link rel="icon" href="/static/mark.svg" />
+    <link rel="stylesheet" href="/static/vendor/uPlot.min.css" />
+    <link rel="stylesheet" href="/static/css/main.css" />
+    <script defer src="/static/vendor/uPlot.iife.min.js"></script>
+    <script type="module" src="/static/js/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <div class="brand"><img src="/static/mark.svg" width="36" height="36" alt="" />Greenhouse</div>
+        <div class="tools">
+          <div class="lang">
+            <button id="vi" lang="vi">VI</button><span>/</span><button id="en" lang="en">EN</button>
+          </div>
+          <button id="theme" data-title="theme"><i data-icon="monitor"></i></button>
+          <div id="account" hidden>
+            <span id="role"></span><button id="logout" data-title="logout"><i data-icon="logout"></i></button>
+          </div>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="login" hidden>
+        <div class="drawing">
+          <svg viewBox="0 0 420 290" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <g stroke-width="1" opacity=".45" stroke-dasharray="4 5">
+              <path d="M12 224H410M46 50V265M372 20V243M28 119H400M127 12V264M292 12V235" />
+            </g>
+            <path
+              d="M47 226V121L128 54L213 121V226ZM128 54L292 23L372 85V190L213 226M213 121L372 85M125 225V145H81V225M90 184H94"
+            />
+            <path
+              d="M242 219V115L158 49M275 211V107L192 42M307 204V100L224 36M339 197V93L257 30M213 172L372 137M47 121H213M65 106H193M146 78L306 46M181 97L344 65"
+            />
+            <path
+              d="M66 227L30 255H112L125 227M143 213H197M150 213L146 195H194L190 213M170 195V168C169 146 150 144 142 145Q141 166 170 168ZM170 183Q174 158 201 160Q198 183 170 183Z"
+            />
+            <circle cx="335" cy="42" r="18" fill="currentColor" stroke="none" opacity=".5" />
+            <path
+              d="M255 247L386 216M255 241V253M386 210V222M29 119V225M23 119H35M23 225H35"
+              stroke-width="1"
+            />
+          </svg>
+        </div>
+        <form id="credentials">
+          <h1 data-t="login"></h1>
+          <p class="muted" data-t="access"></p>
+          <label
+            ><span data-t="username"></span
+            ><input name="username" autocomplete="username" required maxlength="40"
+          /></label>
+          <label
+            ><span data-t="password"></span
+            ><input name="password" autocomplete="current-password" type="password" required maxlength="256"
+          /></label>
+          <p class="warn" role="alert" id="loginError"></p>
+          <button class="primary" data-t="login"></button>
+        </form>
+      </section>
+      <div id="dashboard" hidden>
+        <div class="statusline">
+          <span class="status" id="mqtt"></span><span class="status" id="cloud"></span>
+          <button id="queueBox" aria-expanded="false" aria-controls="queueDetail">
+            <i data-icon="layers"></i><span id="queue"></span>
+          </button>
+          <time id="clock"></time>
+        </div>
+        <p id="queueDetail" class="muted small" hidden></p>
+        <p id="connection" class="notice" role="status" hidden></p>
+        <div class="layout">
+          <section class="panel overview">
+            <div class="heading">
+              <h2 data-t="overview"></h2>
+              <span class="muted small" id="updated"></span>
+            </div>
+            <div class="readings">
+              <div>
+                <h3><i data-icon="thermo"></i><span data-t="temp"></span></h3>
+                <strong id="temp"></strong><small id="outTemp"></small>
+              </div>
+              <div>
+                <h3><i data-icon="drop"></i><span data-t="humidity"></span></h3>
+                <strong id="rh"></strong><small id="outRh"></small>
+              </div>
+              <div>
+                <h3><i data-icon="sun"></i><span data-t="light"></span></h3>
+                <strong id="light"></strong><small id="lightInfo"></small>
+              </div>
+            </div>
+            <div class="tank">
+              <div class="row">
+                <h3><i data-icon="water"></i><span data-t="tank"></span></h3>
+                <b id="water"></b>
+              </div>
+              <div class="meter" aria-hidden="true"></div>
+              <div class="row">
+                <small class="status" id="availability"></small><small id="distance"></small>
+              </div>
+            </div>
+            <div class="soil">
+              <div>
+                <h3><i data-icon="leaf"></i><span data-t="soil1"></span></h3>
+                <div class="soilValue"><b id="soilA"></b><small id="rawA"></small></div>
+              </div>
+              <div>
+                <h3><i data-icon="leaf"></i><span data-t="soil2"></span></h3>
+                <div class="soilValue"><b id="soilB"></b><small id="rawB"></small></div>
+              </div>
+            </div>
+          </section>
+          <section class="panel controls">
+            <div class="heading">
+              <h2 data-t="control"></h2>
+              <span id="live" class="small"></span>
+            </div>
+            <div class="mode row">
+              <h3 data-t="mode"></h3>
+              <div class="segmented">
+                <button id="manual" data-t="manual"></button><button id="auto" data-t="auto"></button>
+              </div>
+            </div>
+            <div class="pump">
+              <div class="row">
+                <h3><i data-icon="pump"></i><span data-t="pump"></span></h3>
+                <span class="status" id="pumpState"></span>
+              </div>
+              <div id="durations">
+                <button data-sec="5">5 s</button><button data-sec="10" aria-pressed="true">10 s</button>
+                <button data-sec="30">30 s</button><button data-sec="60">60 s</button>
+                <button id="other" data-t="custom"></button>
+              </div>
+              <label id="customRow" hidden
+                ><span data-t="seconds"></span
+                ><input
+                  id="duration"
+                  type="number"
+                  min="1"
+                  max="300"
+                  step="1"
+                  value="15"
+                  required
+                  inputmode="numeric"
+              /></label>
+              <button id="pumpBtn" class="primary"></button>
+              <small id="pumpNote"></small>
+            </div>
+            <div class="fan row">
+              <h3><i data-icon="fan"></i><span data-t="fan"></span></h3>
+              <span class="status" id="fanState"></span><button id="fanBtn"></button>
+            </div>
+            <div id="feedback" role="status" hidden></div>
+          </section>
+          <section class="panel history">
+            <div class="heading">
+              <h2 data-t="history"></h2>
+              <div class="row">
+                <span data-t="hour" class="muted small"></span>
+                <select id="metric" data-title="metric">
+                  <option value="temp" data-t="temp"></option>
+                  <option value="rh" data-t="humidity"></option>
+                  <option value="water" data-t="tank"></option>
+                  <option value="light" data-t="light"></option>
+                  <option value="soil" data-t="soil1"></option>
+                </select>
+              </div>
+            </div>
+            <div class="legend" id="legend"></div>
+            <div id="chart"></div>
+            <div id="empty" data-t="empty"></div>
+          </section>
+          <section class="panel devices">
+            <h2 data-t="devices"></h2>
+            <div id="nodeA"></div>
+            <div id="nodeB"></div>
+          </section>
+          <section class="panel events">
+            <h2 data-t="events"></h2>
+            <ol id="events"></ol>
+          </section>
+        </div>
+      </div>
+    </main>
+    <dialog id="confirm">
+      <form method="dialog">
+        <h2 data-t="confirm"></h2>
+        <p id="confirmText"></p>
+        <div class="row">
+          <button value="cancel" data-t="cancel" autofocus></button
+          ><button value="yes" class="primary" data-t="continue"></button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

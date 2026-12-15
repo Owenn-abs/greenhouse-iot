@@ -8,6 +8,8 @@
     <link rel="icon" href="/static/mark.svg" />
     <link rel="stylesheet" href="/static/vendor/uPlot.min.css" />
     <link rel="stylesheet" href="/static/css/main.css" />
+    <link rel="stylesheet" href="/static/css/views.css" />
+    <link rel="stylesheet" href="/static/css/schedules.css" />
     <script defer src="/static/vendor/uPlot.iife.min.js"></script>
     <script type="module" src="/static/js/app.js"></script>
   </head>
@@ -65,6 +67,15 @@
         </form>
       </section>
       <div id="dashboard" hidden>
+        <nav id="pages">
+          <button data-view="home" aria-current="page" data-title="overview"><i data-icon="grid"></i><span data-t="overview"></span></button>
+          <button data-view="schedules" data-title="schedules"><i data-icon="calendar"></i><span data-t="schedules"></span></button>
+          <button data-view="records" data-title="records"><i data-icon="chart"></i><span data-t="records"></span></button>
+          <button data-view="map" data-title="map"><i data-icon="map"></i><span data-t="map"></span></button>
+          <button data-view="details" data-title="devices"><i data-icon="chip"></i><span data-t="devices"></span></button>
+          <button data-view="gateway" data-title="gateway"><i data-icon="server"></i><span>Gateway</span></button>
+          <button data-view="alerts" data-title="alerts"><i data-icon="bell"></i><span data-t="alerts"></span><b id="badge" hidden></b></button>
+        </nav>
         <div class="statusline">
           <span class="status" id="mqtt"></span><span class="status" id="cloud"></span>
           <button id="queueBox" aria-expanded="false" aria-controls="queueDetail">
@@ -74,7 +85,16 @@
         </div>
         <p id="queueDetail" class="muted small" hidden></p>
         <p id="connection" class="notice" role="status" hidden></p>
-        <div class="layout">
+        <p id="storageWarning" class="notice" role="status" hidden data-t="storage"></p>
+        <div class="layout" id="home">
+          <div class="rangebar" hidden id="rangebar">
+            <div id="ranges">
+              <button data-hours="1">1h</button><button data-hours="6">6h</button>
+              <button data-hours="24" aria-pressed="true">24h</button>
+              <button data-hours="168">7d</button><button data-hours="720">30d</button>
+            </div>
+            <a href="/api/export.csv?hours=24" download id="export"><i data-icon="save"></i><span data-t="export"></span></a>
+          </div>
           <section class="panel overview">
             <div class="heading">
               <h2 data-t="overview"></h2>
@@ -168,6 +188,7 @@
                   <option value="water" data-t="tank"></option>
                   <option value="light" data-t="light"></option>
                   <option value="soil" data-t="soil1"></option>
+                  <option value="adc" data-t="soil2"></option>
                 </select>
               </div>
             </div>
@@ -176,7 +197,7 @@
             <div id="empty" data-t="empty"></div>
           </section>
           <section class="panel devices">
-            <h2 data-t="devices"></h2>
+            <div class="heading"><h2 data-t="devices"></h2><button id="openDetails" class="inline" data-t="details"></button></div>
             <div id="nodeA"></div>
             <div id="nodeB"></div>
           </section>
@@ -184,9 +205,119 @@
             <h2 data-t="events"></h2>
             <ol id="events"></ol>
           </section>
+          <section class="panel wide" hidden id="watering">
+            <div class="heading"><h2 data-t="watering"></h2><small>UTC+7</small></div>
+            <div id="runStats" class="stats"></div>
+            <p class="muted small" data-t="runsHint"></p>
+            <div id="runs" class="rows"></div>
+          </section>
         </div>
+        <section id="schedules" class="panel" hidden>
+          <div class="heading">
+            <h2 data-t="schedules"></h2>
+            <button id="addPlan" class="primary" hidden><i data-icon="plus"></i><span data-t="addPlan"></span></button>
+          </div>
+          <div class="planInfo">
+            <span id="planStatus" class="status"></span>
+            <span class="muted" data-t="scheduleHint"></span>
+          </div>
+          <p id="planIssue" class="warn" role="alert" hidden></p>
+          <div id="planList"></div>
+        </section>
+        <div id="details" class="twocol" hidden>
+          <section class="panel"><h2>Node A</h2><div id="detailA"></div></section>
+          <section class="panel"><h2>Node B</h2><div id="detailB"></div></section>
+        </div>
+        <div id="gateway" class="twocol" hidden>
+          <section class="panel"><div class="heading"><h2>Raspberry Pi</h2><small id="healthTime"></small></div>
+            <div id="resources"></div>
+          </section>
+          <section class="panel"><h2 data-t="services"></h2><div id="services"></div></section>
+          <section class="panel wide"><h2 data-t="sync"></h2><div id="sync"></div></section>
+        </div>
+        <section id="alerts" class="panel" hidden>
+          <div class="heading"><h2 data-t="alerts"></h2><small data-t="recent100"></small></div>
+          <div id="currentAlerts"></div>
+          <details open><summary data-t="past"></summary><div id="pastAlerts"></div></details>
+          <p class="muted small" data-t="alertHint"></p>
+        </section>
+        <section id="map" class="panel" hidden>
+          <div class="heading"><h2 data-t="mapTitle"></h2><small data-t="diagram"></small></div>
+          <div class="map-grid">
+            <div class="scene">
+              <div class="outdoor"><span data-t="outside"></span> · SHT40 <b id="mapOutside"></b></div>
+              <div class="roof">
+                <svg viewBox="0 0 640 127" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M37 127L320 25L603 127M22 122L320 14L618 122"/>
+                  <path d="M88 127L195 70M445 70L552 127" opacity=".32"/>
+                </svg>
+                <div class="insideAir"><span data-t="inside"></span><strong id="mapInside"></strong></div>
+              </div>
+              <div class="beds">
+                <svg viewBox="0 127 640 258" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <defs>
+                    <g id="sprout" stroke="var(--green)" stroke-linejoin="round">
+                      <path d="M0 0V-76M0-32Q-7-50-32-57M0-47Q8-65 30-70"/>
+                      <path fill="var(--soft)" d="M0-32Q-5-66-46-64Q-41-36 0-32ZM0-47Q4-80 43-78Q39-49 0-47ZM0-70Q-25-88-8-109Q10-93 0-70Z"/>
+                    </g>
+                    <g id="bed"><use href="#sprout" x="51"/><use href="#sprout" x="122" transform="translate(0 12) scale(1 1.16)"/><use href="#sprout" x="194"/>
+                      <path fill="var(--surface)" d="M0 0H245L237 46H8Z"/><path d="M0 9H245M5 36H240" opacity=".5"/>
+                    </g>
+                  </defs>
+                  <g stroke="var(--sub)">
+                    <path d="M37 351V128H603V351M12 351H628M320 128V350"/>
+                    <path d="M54 127V351M586 127V351" opacity=".32"/>
+                  </g>
+                  <g transform="translate(544 166)" id="mapFan">
+                    <circle r="27" fill="var(--surface)"/><circle r="4"/>
+                    <path d="M0-5Q-18-24 1-21Q17-20 3-5M5 0Q24-18 21 1Q20 17 5 3M0 5Q18 24-1 21Q-17 20-3 5M-5 0Q-24 18-21-1Q-20-17-5-3"/>
+                  </g>
+                  <use href="#bed" x="63" y="303"/><use href="#bed" x="332" y="303"/>
+                  <path d="M10 370H185V350M185 370H455V350" stroke="var(--graph)" stroke-dasharray="6 4" id="pipe"/>
+                </svg>
+                <button class="plotTag one" id="zoneA"><span data-t="zone1"></span><b id="mapSoil"></b></button>
+                <button class="plotTag two" id="zoneB"><span data-t="zone2"></span><b id="mapADC"></b></button>
+              </div>
+            </div>
+            <div id="mapReadings"></div>
+          </div>
+        </section>
       </div>
     </main>
+    <dialog id="scheduleDialog" aria-labelledby="scheduleHeading">
+      <form id="scheduleForm">
+        <h2 id="scheduleHeading"></h2>
+        <label class="full"><span data-t="planName"></span><input id="planName" required maxlength="60" /></label>
+        <label><span data-t="device"></span>
+          <select id="planDevice"><option value="pump" data-t="pump"></option><option value="fan" data-t="fan"></option></select>
+        </label>
+        <label><span data-t="outputs"></span>
+          <select id="planTarget"><option value="bench" data-t="bench"></option><option value="live" data-t="live"></option></select>
+        </label>
+        <label><span data-t="startAt"></span><input type="time" id="planTime" required /></label>
+        <label><span id="planUnit"></span><input id="planLength" type="number" min="1" step="1" required /></label>
+        <label class="full"><span data-t="repeat"></span>
+          <select id="planRepeat">
+            <option value="daily" data-t="daily"></option>
+            <option value="weekly" data-t="weekly"></option>
+            <option value="once" data-t="once"></option>
+          </select>
+        </label>
+        <div id="weekdays" class="full"></div>
+        <label id="onceRow" class="full"><span data-t="runDate"></span><input type="date" id="planDate" /></label>
+        <label class="full checkPlan"><input type="checkbox" id="planEnabled" /><span data-t="enablePlan"></span></label>
+        <div class="full planNotes">
+          <div data-t="scheduleHint"></div>
+          <div id="fanWarning" data-t="fanWarning"></div>
+        </div>
+        <div class="full warn" id="formIssue" role="alert" hidden></div>
+        <div class="full planActions">
+          <button id="deletePlan" type="button" class="stop" data-t="deletePlan"></button>
+          <button id="cancelPlan" type="button" data-t="cancel"></button>
+          <button id="savePlan" class="primary" data-t="savePlan"></button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="confirm">
       <form method="dialog">
         <h2 data-t="confirm"></h2>

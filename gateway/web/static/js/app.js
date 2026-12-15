@@ -1,5 +1,6 @@
 import { $, t, time, fmt, icon, initPreferences } from './ui.js'
 import { setHistory, sample, redraw, resetChart } from './chart.js'
+import { renderViews, initViews, resetViews } from './views.js'
 
 let session,
   socket,
@@ -159,6 +160,7 @@ function render() {
   $('feedback').textContent = note ? t(note) : ''
   renderTimes()
   renderEvents()
+  renderViews(state, connected, operator())
 }
 function renderTimes() {
   if (!state) return
@@ -185,15 +187,15 @@ function renderTimes() {
       meta.title += ' · ' + t('requested') + ' ' + node.requested + ' s'
   }
 }
-async function api(path, body, confirm = false) {
+async function api(path, body, confirm = false, method = body ? 'POST' : 'GET') {
   const headers = {}
-  if (body) {
+  if (method !== 'GET') {
     headers['Content-Type'] = 'application/json'
     if (session) headers['X-CSRF-Token'] = session.csrf
     if (confirm) headers['X-Confirm-Action'] = 'yes'
   }
   const r = await fetch('/api/' + path, {
-    method: body ? 'POST' : 'GET',
+    method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
   })
@@ -214,6 +216,7 @@ function signOut() {
   state = null
   events = []
   resetChart()
+  resetViews()
   $('confirm').close()
   $('login').hidden = false
   $('dashboard').hidden = $('account').hidden = true
@@ -224,7 +227,7 @@ function connect() {
   const ws = (socket = new WebSocket('ws://' + location.host + '/ws'))
   ws.onopen = async () => {
     try {
-      const data = await api('history')
+      const data = await api('samples?hours=1').catch(() => api('history'))
       if (socket === ws) setHistory(data)
     } catch {
       ws.close()
@@ -321,6 +324,7 @@ $('pumpBtn').onclick = () => {
 }
 $('fanBtn').onclick = () => command('setFan', { on: $('fanBtn').dataset.action === 'start' })
 for (const mode of ['auto', 'manual']) $(mode).onclick = () => command('setMode', { mode })
+initViews(api)
 initPreferences(() => {
   render()
   redraw()

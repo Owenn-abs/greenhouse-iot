@@ -9,14 +9,30 @@ const series = {
     ['b', 'humidity', 'inside', '%'],
     ['a', 'zone3_humidity', 'outside', '%'],
   ],
+  adc: [['b', 'soil_raw', 'soil2', 'ADC']],
   soil: [['a', 'soil_moisture', 'soil1', '%']],
   light: [['a', 'light', 'light', 'lx']],
   water: [['a', 'water_level_pct', 'tank', '%']],
 }
+let hours = 1
+let live = { a: [], b: [] }
+export function showWindow(period, data) {
+  hours = period
+  samples = data || live
+  redraw()
+}
+function axisTime(at) {
+  const date = new Date(at * 1000).toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    timeZone: 'Asia/Ho_Chi_Minh',
+  })
+  return hours >= 168 ? date : time(at).slice(0, 5)
+}
 let plot,
   refresh,
   state,
-  samples = { a: [], b: [] }
+  samples = live
 function destroy() {
   plot?.destroy()
   plot = null
@@ -26,18 +42,23 @@ export function resetChart() {
   clearTimeout(refresh)
   destroy()
   state = null
-  samples = { a: [], b: [] }
+  hours = 1
+  samples = live = { a: [], b: [] }
 }
 export function setHistory(data) {
-  samples = data
-  draw()
+  const overview = samples === live
+  live = data
+  if (overview) {
+    samples = live
+    draw()
+  }
 }
 export function sample(data) {
   state = data
   let changed = false
   for (const key of ['a', 'b']) {
     const node = data.nodes[key],
-      buffer = samples[key]
+      buffer = live[key]
     if (node.at && node.at > (buffer.at(-1)?.[0] || 0)) {
       buffer.push([node.at, node.data])
       changed = true
@@ -47,10 +68,11 @@ export function sample(data) {
       changed = true
     }
   }
+  if (samples !== live) return
   if (changed || !plot || data.at - plot.scales.x.max > 20) draw()
 }
 function draw() {
-  if (!state || $('dashboard').hidden) return
+  if (!state || !$('chart').clientWidth || $('dashboard').hidden) return
   const keys = series[$('metric').value],
     end = state.at
   const style = getComputedStyle(document.documentElement)
@@ -59,8 +81,9 @@ function draw() {
     let last = null
     const points = []
     for (const [at, row] of samples[id]) {
-      if (at <= end - 3600) continue
-      if (last && at - last > Math.max(30, 3 * state.nodes[id].period)) points.push([(last + at) / 2, null])
+      if (at <= end - hours * 3600) continue
+      if (last && at - last > Math.max(30, 3 * hours, 3 * state.nodes[id].period))
+        points.push([(last + at) / 2, null])
       points.push([at, row[key] ?? null])
       last = at
     }
@@ -88,7 +111,7 @@ function draw() {
   )
   if (plot) {
     plot.setData(data, false)
-    plot.setScale('x', { min: end - 3600, max: end })
+    plot.setScale('x', { min: end - hours * 3600, max: end })
     return
   }
   const tip = document.createElement('div')
@@ -102,7 +125,7 @@ function draw() {
       height: width < 500 ? 186 : 208,
       padding: [10, 13, 0, 0],
       scales: {
-        x: { time: false, range: () => [state.at - 3600, state.at] },
+        x: { time: false, range: () => [(state?.at ?? end) - hours * 3600, state?.at ?? end] },
         y: {
           range: (u, min, max) => {
             const pad = Math.max((max - min) * 0.18, keys[0][3] === 'lx' ? 1 : 0.5)
@@ -116,13 +139,20 @@ function draw() {
           size: 30,
           grid: { show: false },
           splits: (u, idx, min, max) => {
-            const interval = width < 500 ? 1200 : 600
+            const interval =
+              hours >= 168
+                ? (hours === 168 ? (width < 500 ? 2 : 1) : width < 500 ? 10 : 5) * 86400
+                : hours * (width < 500 ? 1200 : 600)
             const values = []
-            for (let val = Math.ceil((min + 45) / interval) * interval; val < max - 45; val += interval)
+            for (
+              let val = Math.ceil((min + 45 + 25200) / interval) * interval - 25200;
+              val < max - 45;
+              val += interval
+            )
               values.push(val)
             return values
           },
-          values: (u, vals) => vals.map((v) => time(v).slice(0, 5)),
+          values: (u, vals) => vals.map(axisTime),
         },
         {
           ...axis,
@@ -151,14 +181,18 @@ function draw() {
             if (tip.hidden) return
             const at = u.data[0][idx]
             tip.textContent = [
-              time(at),
+              (hours > 1
+                ? new Date(at * 1000).toLocaleDateString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' }) + ' '
+                : '') + time(at),
               ...keys.map(([id, key, label, unit]) => {
                 const nearest = samples[id].reduce(
                   (a, b) => (!a || Math.abs(b[0] - at) < Math.abs(a[0] - at) ? b : a),
                   null,
                 )
                 const v =
-                  nearest && Math.abs(nearest[0] - at) <= state.nodes[id].period ? nearest[1][key] : null
+                  nearest && Math.abs(nearest[0] - at) <= Math.max(hours, state.nodes[id].period)
+                    ? nearest[1][key]
+                    : null
                 return t(label) + '   ' + fmt(v) + ' ' + unit
               }),
             ].join('\n')

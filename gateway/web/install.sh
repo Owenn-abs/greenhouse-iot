@@ -40,7 +40,7 @@ fi
 sudo install -d -m 0755 /opt/gh-web /opt/gh-web/web
 sudo install -d -m 0750 -o root -g gh-web /etc/gh-web
 sudo install -m 0600 -o root -g root "$tmp/web.env" /etc/gh-web/web.env
-sudo install -m 0644 -o root -g root web/{__init__,auth,commands,main,manage_users,mqtt_client,state,gateway_monitor}.py /opt/gh-web/web/
+sudo install -m 0644 -o root -g root web/{__init__,archive,auth,commands,main,manage_users,mqtt_client,schedules,state,gateway_monitor}.py /opt/gh-web/web/
 sudo cp -R --no-preserve=ownership web/static /opt/gh-web/web/
 sudo chmod -R a+rX /opt/gh-web/web/static
 # Use the venv interpreter directly. No dependency on shell entry-point shebangs.

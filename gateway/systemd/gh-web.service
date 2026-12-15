@@ -6,6 +6,8 @@ After=network-online.target mosquitto.service
 [Service]
 User=gh-web
 Group=gh-web
+StateDirectory=gh-web
+StateDirectoryMode=0700
 WorkingDirectory=/opt/gh-web
 EnvironmentFile=/etc/gh-web/web.env
 Environment=PYTHONUNBUFFERED=1

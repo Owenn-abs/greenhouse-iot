@@ -1,9 +1,11 @@
 """Read local gateway health. Runs separately, never exposes logs to browsers."""
 
+from contextlib import suppress
 import json
 import os
 import re
 import sqlite3
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -116,16 +118,58 @@ def write_status(report, path=OUTPUT):
     os.replace(f.name, path)
 
 
+class PiHealth:
+    def __init__(self):
+        self.previous = None
+
+    def read(self):
+        host = {}
+        with suppress(OSError, ValueError, IndexError):
+            host["uptime"] = int(float(Path("/proc/uptime").read_text().split()[0]))
+        with suppress(OSError, ValueError):
+            host["temperature"] = float(Path("/sys/class/thermal/thermal_zone0/temp").read_text()) / 1000
+        with suppress(OSError, ValueError, ZeroDivisionError, KeyError, IndexError):
+            mem = dict((line.split(":")[0], int(line.split()[1]))
+                       for line in Path("/proc/meminfo").read_text().splitlines()
+                       if line.startswith(("MemAvailable:", "MemTotal:")))
+            host["ram"] = round(100 * (1 - mem["MemAvailable"] / mem["MemTotal"]), 1)
+        with suppress(OSError, ValueError, ZeroDivisionError):
+            disk = shutil.disk_usage("/")
+            host["disk"] = round(100 * disk.used / disk.total, 1)
+            host["free"] = round(disk.free / 2**30, 1)
+        with suppress(OSError, ValueError, ZeroDivisionError, IndexError):
+            ticks = [int(x) for x in Path("/proc/stat").read_text().splitlines()[0].split()[1:9]]
+            total, idle = sum(ticks), sum(ticks[3:5])
+            old, self.previous = self.previous, (total, idle)
+            if old:
+                host["cpu"] = round(100 * (1 - (idle - old[1]) / (total - old[0])), 1)
+        services = {}
+        with suppress(OSError, subprocess.SubprocessError):
+            names = ["mosquitto", "gh-lwt-adapter", "gh-web", "gh-gateway-monitor"]
+            states = subprocess.run(
+                ["/usr/bin/systemctl", "is-active", *names], capture_output=True,
+                text=True, timeout=2,
+            ).stdout.splitlines()
+            if len(states) == len(names):
+                services.update(zip(names, states))
+        with suppress(OSError, subprocess.SubprocessError):
+            services["tb-gateway"] = docker("inspect", "--format", "{{.State.Status}}", "tb-gateway").strip()
+        host["services"] = services
+        return host
+
+
 def main():
     if "--check" in sys.argv:
         print("Verified messages schema. Persisted rows:", count_rows(storage_dir()))
         return
+    pi = PiHealth()
     while True:
         start = time.monotonic()
         try:
             report = snapshot()
         except (ValueError, OSError, subprocess.SubprocessError):
             report = unknown(time.time())
+        report["host"] = pi.read()
         write_status(report)
         time.sleep(max(0.5, 5 - (time.monotonic() - start)))
 

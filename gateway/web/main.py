@@ -3,20 +3,23 @@
 import asyncio
 import json
 import os
+import sqlite3
 import time
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from .archive import Archive, WINDOWS
 from .auth import Auth
 from .commands import CommandError
 from .manage_users import USERS
 from .mqtt_client import LocalBroker
 from .state import Store
+from .schedules import Schedule, Scheduler
 
 STATIC = Path(__file__).parent / "static"
 STATUS = Path("/run/gh-gateway-monitor/status.json")
@@ -33,16 +36,30 @@ def read_health(path):
     try:
         report = json.loads(path.read_text())
         if 0 <= time.time() - report["at"] < 16:
-            return {k: report[k] for k in ("cloud", "queue", "source", "measured")}
+            return {**{k: report[k] for k in ("cloud", "queue", "source", "measured")},
+                    "host": report.get("host"), "at": report["at"]}
     except (OSError, KeyError, TypeError, ValueError):
         pass
     return {"cloud": "unknown", "queue": None, "source": None, "measured": None}
 
 
-def create_app(users=USERS, monitor=STATUS, broker_factory=LocalBroker, store=None, origins=None):
+def create_app(users=USERS, monitor=STATUS, broker_factory=LocalBroker, store=None, origins=None, database=None):
     store = store or Store()
+    if database is None:
+        folder = Path("/var/lib/gh-web") if monitor == STATUS else monitor.parent
+        database = folder / "greenhouse.db"
+    archive = Archive(database)
+    flush_lock = asyncio.Lock()
+    stopping = asyncio.Event()
+
+    async def flush():
+        async with flush_lock:
+            if store.archive:
+                await asyncio.to_thread(archive.flush)
+
     auth = Auth(users)
     broker = broker_factory(store)
+    scheduler = Scheduler(store, archive, broker.publish)
     origins = origins or {
         url.strip().rstrip("/")
         for url in os.getenv("WEB_ORIGINS", "http://localhost:8080,http://127.0.0.1:8080").split(",")
@@ -51,34 +68,68 @@ def create_app(users=USERS, monitor=STATUS, broker_factory=LocalBroker, store=No
     listeners = set()
 
     def snapshot():
-        return {**store.snapshot(), "gateway": health}
+        return {
+            **store.snapshot(), "gateway": health,
+            "alerts": [k for k in archive.active if k != "pump"],
+            "revision": archive.revision,
+            "schedules": scheduler.snapshot(),
+            "storage": store.archive is not None and not archive.failed,
+        }
 
     async def tick():
         nonlocal health
         previous = None
-        while True:
+        started = time.monotonic()
+        while not stopping.is_set():
+            if store.archive and not store.mqtt and time.monotonic() - started >= 5:
+                archive.condition("mqttDown", True, store.wall())
             health = read_health(monitor)
             if store.cloud != health["cloud"]:
                 store.cloud = health["cloud"]
                 store.event("cloud", value=store.cloud)
+                archive.condition("cloudDown", store.cloud == "offline" if store.cloud != "unknown" else None, store.wall())
             store.tick()
-            if previous != (store.version, health):
-                previous = (store.version, health)
+            try:
+                await scheduler.tick()
+            except sqlite3.Error:
+                archive.failed = True
+            if store.archive and (archive.pending or time.time() >= archive.next_cleanup):
+                await flush()
+            current = (store.version, health, archive.revision, archive.failed, scheduler.version)
+            if previous != current:
+                previous = current
                 for signal in listeners:
                     signal.set()
-            await asyncio.sleep(0.25)
+            with suppress(TimeoutError):
+                await asyncio.wait_for(stopping.wait(), 0.25)
 
     @asynccontextmanager
     async def lifespan(app):
+        try:
+            archive.initialize()
+            store.archive = archive
+            # A preview or test store may already have a bounded set of samples.
+            for key, node in store.nodes.items():
+                for _, at, data in node.history:
+                    archive.record(key, data, at)
+        except sqlite3.Error:
+            archive.failed = True
+        if store.archive:
+            try:
+                scheduler.initialize()
+                store.scheduler = scheduler
+                await scheduler.tick(startup=True)
+            except (sqlite3.Error, ValueError, KeyError, TypeError):
+                scheduler.ready = False
         broker.start()
         timer = asyncio.create_task(tick())
         try:
             yield
         finally:
-            timer.cancel()
-            with suppress(asyncio.CancelledError):
-                await timer
             broker.stop()
+            stopping.set()
+            await timer
+            await flush()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.auth, app.state.store, app.state.broker = auth, store, broker
@@ -142,9 +193,63 @@ def create_app(users=USERS, monitor=STATUS, broker_factory=LocalBroker, store=No
     async def history():
         return store.history()
 
+    async def check_archive(hours):
+        if hours not in WINDOWS:
+            raise HTTPException(422, "invalid")
+        await flush()
+        if not store.archive or archive.failed:
+            raise HTTPException(503, "storage")
+
+    @app.get("/api/samples")
+    async def samples(hours: int = 24):
+        await check_archive(hours)
+        return await asyncio.to_thread(archive.series, hours, store.wall())
+
+    @app.get("/api/log/{kind}")
+    async def log(kind: str, hours: int = 24):
+        if kind not in ("watering", "alert"):
+            raise HTTPException(404, "invalid")
+        await check_archive(hours)
+        return await asyncio.to_thread(archive.log, kind, hours, store.wall())
+
+    @app.get("/api/export.csv")
+    async def export(hours: int = 24):
+        await check_archive(hours)
+        return StreamingResponse(archive.export(hours, store.wall()), media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="greenhouse-{hours}h.csv"'})
+
     @app.get("/api/events")
     async def events():
         return list(store.events)
+
+    @app.get("/api/schedules")
+    async def schedules():
+        if not scheduler.ready:
+            raise HTTPException(503, "storage")
+        return scheduler.snapshot()
+
+    async def change_schedule(request, key, version, spec):
+        if request.state.session.role != "operator":
+            raise HTTPException(403, "forbidden")
+        try:
+            await scheduler.change(key, version, spec)
+        except CommandError as error:
+            raise HTTPException(409, str(error)) from error
+        except sqlite3.Error as error:
+            raise HTTPException(503, "storage") from error
+        return scheduler.snapshot()
+
+    @app.post("/api/schedules")
+    async def create_schedule(request: Request, body: Schedule):
+        return await change_schedule(request, None, 0, body)
+
+    @app.put("/api/schedules/{key}")
+    async def update_schedule(key: str, version: int, request: Request, body: Schedule):
+        return await change_schedule(request, key, version, body)
+
+    @app.delete("/api/schedules/{key}")
+    async def delete_schedule(key: str, version: int, request: Request):
+        return await change_schedule(request, key, version, None)
 
     @app.post("/api/commands", status_code=202)
     async def command(request: Request, body: dict):

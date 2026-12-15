@@ -1,5 +1,6 @@
 """Normalize raw messages and age them by local receipt time."""
 
+import ipaddress
 import json
 import math
 import time
@@ -82,6 +83,7 @@ def normalize_b(raw):
 class Node:
     def __init__(self, name):
         self.name = name
+        self.ip = None
         self.data = {}
         self.last = None
         self.timestamp = None
@@ -147,6 +149,7 @@ class Node:
         return {
             "status": self.status(now),
             "period": self.period,
+            "ip": self.ip,
             "requested": self.requested,
             "age": None if self.last is None else max(0, now - self.last),
             "at": self.timestamp,
@@ -163,6 +166,8 @@ class Store:
         self.commands = Commands(self.event)
         self.version = 0
         self.cloud = "unknown"
+        self.archive = None
+        self.scheduler = None
 
     def event(self, kind, item="", value=None):
         self.events.appendleft({"at": self.wall(), "kind": kind, "item": item, "value": value})
@@ -172,6 +177,13 @@ class Store:
         if connected == self.mqtt:
             return
         self.mqtt = connected
+        if self.scheduler:
+            self.scheduler.lost()
+        if self.archive:
+            self.archive.condition("mqttDown", not connected, self.wall())
+            for key in self.nodes:
+                self.archive.lost(key, self.wall())
+                self.archive.condition("offline" + key, None, self.wall())
         for node in self.nodes.values():
             node.fresh_connection = False
             node.lwt = None
@@ -207,16 +219,27 @@ class Store:
             self.version += 1
             return
         if kind == "info":
+            try:
+                node.ip = str(ipaddress.IPv4Address(str(raw.get("ip"))))
+            except ValueError:
+                node.ip = None
+            self.version += 1
             # A new non-retained info event is emitted on MQTT reconnect.
             if not retained:
                 node.fresh_connection = False
                 self.commands.reset()
+                self.tick()
             return
 
         data = normalize_a(raw) if key == "a" else normalize_b(raw)
         if not data:
             return
         now = self.clock()
+        if node.status(now) != "online":
+            if self.archive:
+                self.archive.lost(key, self.wall())
+            if key == "a" and self.scheduler:
+                self.scheduler.lost()
         previous = node.data
         skip_gap = False
         if key == "a":
@@ -225,6 +248,8 @@ class Store:
                     return
                 if data["seq"] < previous["seq"]:
                     self.commands.reset()
+                    if self.scheduler:
+                        self.scheduler.lost()
                     self.event("restart", key)
                     skip_gap = True
                 else:
@@ -234,7 +259,11 @@ class Store:
                             skip_gap = True
             skip_gap = skip_gap or bool(self.commands.pending)
             self.commands.observe(data, now)
+            if self.scheduler and node.lwt != "offline":
+                self.scheduler.observe(data)
         node.record(data, now, self.wall(), skip_gap)
+        if self.archive and node.status(now) == "online":
+            self.archive.record(key, data, node.timestamp)
         self.tick()
         self.version += 1
 
@@ -245,10 +274,16 @@ class Store:
             node.prune(now)
             status = node.status(now)
             if status != node.previous_status:
+                if self.archive:
+                    if status != "online":
+                        self.archive.lost(key, self.wall())
+                    self.archive.condition("offline" + key, status != "online" if status != "unknown" else None, self.wall(), status)
                 node.previous_status = status
                 self.event("node", key, status)
                 if key == "a" and status != "online":
                     self.commands.reset()
+                    if self.scheduler:
+                        self.scheduler.lost()
 
     def send(self, body, publish, confirmed=False):
         self.tick()

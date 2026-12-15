@@ -1,4 +1,4 @@
-"""Manual commands only. All state changes run on the FastAPI event loop."""
+"""Manual and scheduled commands. All state changes run on the FastAPI event loop."""
 
 from dataclasses import dataclass
 
@@ -35,6 +35,7 @@ class Pending:
     sent: float
     duration: int
     mismatch: bool = False
+    automatic: bool = False
 
 
 class Commands:
@@ -59,22 +60,35 @@ class Commands:
                 if cmd.target == 1:
                     self.uncertain.add(name)
 
-    def send(self, body, publish, now, mqtt, status, data, confirmed):
+    def send(self, body, publish, now, mqtt, status, data, confirmed, *, target_simulated=None):
         self.expire(now)
         name, target = validate(body)
         if not mqtt:
             raise CommandError("disconnected")
         stopping = target == 0
+        automatic = target_simulated is not None
+        if automatic:
+            if name == "mode" or status != "online":
+                raise CommandError("unavailable")
+            if data.get("mode") != "auto":
+                raise CommandError("manualSkip")
+            if data.get("simulated") is not target_simulated:
+                raise CommandError("wrongTarget")
+            if stopping and (not data.get(name) or name in self.pending):
+                raise CommandError("busy")
+            body = {**body, "params": {**body["params"], "source": "rule"}}
         if not stopping:
             if status != "online" or data.get("mode") is None or data.get("simulated") is None:
                 raise CommandError("unavailable")
-            if self.pending or self.uncertain:
+            blocked = any(not automatic or not item.automatic or k == name
+                          for k, item in self.pending.items())
+            if blocked or self.uncertain:
                 raise CommandError("busy")
             if data.get(name) == target:
                 raise CommandError("unchanged")
             if name == "pump" and not data.get("tank_water_available"):
                 raise CommandError("water_lock")
-            if name != "mode" and data["mode"] == "auto" and not confirmed:
+            if not automatic and name != "mode" and data["mode"] == "auto" and not confirmed:
                 raise CommandError("confirm_auto")
             if name == "mode" and (data["pump"] or data["fan"]) and not confirmed:
                 raise CommandError("confirm_mode")
@@ -85,7 +99,7 @@ class Commands:
         if stopping:
             self.pending.pop("mode", None)
             self.uncertain.discard(name)
-        self.pending[name] = Pending(target, data.get("seq"), now, body["params"].get("duration_s", 0))
+        self.pending[name] = Pending(target, data.get("seq"), now, body["params"].get("duration_s", 0), automatic=automatic)
         self.event("sent", name, target)
 
     def observe(self, data, now):
@@ -98,7 +112,7 @@ class Commands:
                 continue
             matched = data[name] == cmd.target
             if name != "mode":
-                matched = matched and data["mode"] == "manual"
+                matched = matched and data["mode"] == ("auto" if cmd.automatic else "manual")
             if not matched:
                 if not cmd.mismatch:
                     self.event("mismatch", name)

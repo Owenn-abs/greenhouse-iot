@@ -18,3 +18,9 @@ paho-mqtt>=2.1.0,<3.0
 
 # Environment configuration
 python-dotenv
+
+# Local dashboard (install in its own virtual environment)
+fastapi>=0.115,<0.130
+uvicorn>=0.34,<1
+websockets>=14,<17
+argon2-cffi>=23,<26

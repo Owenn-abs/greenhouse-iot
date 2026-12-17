@@ -1,5 +1,7 @@
 # Node A · Zone 1 soil demo
 
+Node A targets Yolo UNO using the [lab board definition](boards/yolo_uno.json) for 8 MB flash. Check the flash size before uploading.
+
 Set `GH_DEMO_MODE` in [include/config.h](include/config.h) to `1` for simulated soil moisture (current default) or `0` for normal operation. Reflash from the repository root after changing the flag.
 
 ```sh

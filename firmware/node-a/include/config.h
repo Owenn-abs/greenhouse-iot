@@ -9,7 +9,7 @@
 #error "GH_DEMO_MODE must be 0 or 1"
 #endif
 
-// ESP32 GPIO numbers shared by MKE-K01 and Yolo UNO.
+// Yolo UNO GPIO numbers.
 #define GH_PIN_TRIG 6
 #define GH_PIN_ECHO 7
 

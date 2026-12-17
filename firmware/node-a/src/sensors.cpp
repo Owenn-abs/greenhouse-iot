@@ -21,7 +21,7 @@ void readSensorsIfDue(Readings& sensors) {
 
     sensors.started = now;
     nextSample = now + 2000;
-    const bool diagnose = !GH_DRIVE_LOADS && now >= nextDiagnostic;
+    const bool diagnose = now >= nextDiagnostic;
     if (diagnose) {
         nextDiagnostic = now + 10000;
     }

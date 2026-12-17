@@ -1,8 +1,20 @@
+# Local credentials and configuration
 .env
 secrets.h
+/gateway/web/**/users.json
+/gateway/thingsboard/docker-compose.yml
+
+# PlatformIO
+.pio/
+/firmware/node-a/.vscode/
+
+# Python
 .venv/
 __pycache__/
-.pio/
+/gateway/web/**/.pytest_cache/
+
+# Logs, backups and SQLite
+/gateway/web/**/*.log
 *.dmp
 *-backup.bin
 *.db

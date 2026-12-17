@@ -1,0 +1,439 @@
+{
+  "ruleChain": {
+    "name": "GH - Alarms",
+    "type": "CORE",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": false,
+    "configuration": null,
+    "additionalInfo": null
+  },
+  "metadata": {
+    "version": 3,
+    "firstNodeIndex": 0,
+    "nodes": [
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbOriginatorTypeFilterNode",
+        "name": "Devices only",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "originatorTypes": [
+            "DEVICE"
+          ]
+        },
+        "additionalInfo": {
+          "layoutX": 160,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Accept greenhouse events",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 1797476758958
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var name = metadata.deviceName;\nif (name !== 'gh-node-a' && name !== 'gh-node-b') return false;\nif (String(metadata.backfill) === 'true' || String(metadata.replayed) === 'true' ||\n    msg.backfill === true || msg.replayed === true) return false;\nif (msgType === 'DISCONNECT_EVENT' || msgType === 'INACTIVITY_EVENT') return true;\nif (msgType !== 'POST_TELEMETRY_REQUEST') return false;\nvar ts = Number(metadata.ts);\nif (!(ts > 0 && ts <= Date.now() && ts % 1 === 0)) return false;\n// A separate measurement such as {demo_soil_pct:25} is not a controller snapshot.\n// Never assemble one from the latest readings of different samples.\nif (name === 'gh-node-a') {\n  return typeof msg.seq === 'number' && msg.seq >= 1 && msg.seq % 1 === 0 &&\n    msg.mode !== undefined && msg.pump !== undefined && msg.fan !== undefined && msg.simulated !== undefined;\n}\nreturn true;",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 430,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Greenhouse samples",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var name = metadata.deviceName;\nvar ts = msgType === 'POST_TELEMETRY_REQUEST' ? metadata.ts : Date.now();\nvar demo = name === 'gh-node-a' && typeof msg.demo_soil_pct === 'number' && msg.demo_soil_pct >= 0;\nreturn {msg:msg,metadata:{ghSource:name,ts:String(ts),maxAge:demo ? '5000' : '15000'},msgType:msgType};",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 700,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.flow.TbCheckpointNode",
+        "name": "Order by device",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": "SequentialByOriginator",
+        "configurationVersion": 1,
+        "configuration": {},
+        "additionalInfo": {
+          "layoutX": 970,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "Threshold source",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "if (msgType !== 'POST_TELEMETRY_REQUEST') return ['Offline'];\nif (Date.now() - Number(metadata.ts) > Number(metadata.maxAge)) return ['Ignore'];\nreturn [metadata.ghSource === 'gh-node-a' ? 'Soil' : 'Climate'];",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 1240,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.metadata.TbGetAttributesNode",
+        "name": "Soil limits on A",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "configuration": {
+          "clientAttributeNames": [],
+          "sharedAttributeNames": [
+            "soil_min",
+            "soil_max"
+          ],
+          "serverAttributeNames": [],
+          "latestTsKeyNames": [],
+          "tellFailureIfAbsent": false,
+          "getLatestValueWithTs": true,
+          "fetchTo": "METADATA"
+        },
+        "additionalInfo": {
+          "layoutX": 1790,
+          "layoutY": 110
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbChangeOriginatorNode",
+        "name": "Read from A",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "originatorSource": "ENTITY",
+          "entityType": "DEVICE",
+          "entityNamePattern": "gh-node-a",
+          "relationsQuery": null
+        },
+        "additionalInfo": {
+          "layoutX": 1510,
+          "layoutY": 490
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.metadata.TbGetAttributesNode",
+        "name": "Temperature limit",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "configuration": {
+          "clientAttributeNames": [],
+          "sharedAttributeNames": [
+            "temp_max"
+          ],
+          "serverAttributeNames": [],
+          "latestTsKeyNames": [],
+          "tellFailureIfAbsent": false,
+          "getLatestValueWithTs": true,
+          "fetchTo": "METADATA"
+        },
+        "additionalInfo": {
+          "layoutX": 1790,
+          "layoutY": 490
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbChangeOriginatorNode",
+        "name": "Restore Node B",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "originatorSource": "ENTITY",
+          "entityType": "DEVICE",
+          "entityNamePattern": "gh-node-b",
+          "relationsQuery": null
+        },
+        "additionalInfo": {
+          "layoutX": 2070,
+          "layoutY": 490
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.metadata.TbGetAttributesNode",
+        "name": "Device alarm flags",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "configuration": {
+          "clientAttributeNames": [],
+          "sharedAttributeNames": [],
+          "serverAttributeNames": [
+            "gh_offline",
+            "gh_dry",
+            "gh_demoDry",
+            "gh_low",
+            "gh_waterFault",
+            "gh_hot",
+            "gh_indoorFault",
+            "gh_air"
+          ],
+          "latestTsKeyNames": [
+            "seq",
+            "temperature",
+            "soil_raw"
+          ],
+          "tellFailureIfAbsent": false,
+          "getLatestValueWithTs": true,
+          "fetchTo": "METADATA"
+        },
+        "additionalInfo": {
+          "layoutX": 2350,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Alarm transitions",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var out = [], ts = Number(metadata.ts);\n// The next switch only forwards Raise and Clear. Transforms must return a message.\nvar ignore = {msg:{},metadata:{ghAction:'Ignore'},msgType:msgType};\nvar a = metadata.ghSource === 'gh-node-a';\nvar offline = msgType !== 'POST_TELEMETRY_REQUEST';\nvar details = {device:metadata.ghSource,sampleTs:ts};\nfunction alarm(key, type, severity, active) {\n  var flag = 'gh_' + key;\n  if (metadata['ss_' + flag] === String(active)) return;\n  out.push({msg:details,metadata:{ghFlag:flag,ghAlarm:type,ghSeverity:severity,\n    ghAction:active ? 'Raise' : 'Clear'},msgType:msgType});\n}\nif (offline) {\n  alarm('offline','Device offline','CRITICAL',true);\n  return out.length ? out : ignore;\n}\nfunction newer(key) {\n  return metadata[key] && JSON.parse(metadata[key]).ts > ts;\n}\nif (Date.now() - ts > Number(metadata.maxAge) || (a ? newer('seq') : newer('temperature') || newer('soil_raw'))) return ignore;\nalarm('offline','Device offline','CRITICAL',false);\nif (a) {\n  var t = msg;\n  var low = Number((metadata.shared_soil_min || '').trim() || NaN);\n  var high = Number((metadata.shared_soil_max || '').trim() || NaN);\n  var demo = t.demo_soil_pct;\n  var soil = null;\n  if (typeof demo === 'number' && demo % 1 === 0 && demo >= 0 && demo <= 100) soil = demo;\n  if (demo === -1 && t.soil_valid === true && t.soil_in_air !== true) soil = t.soil_moisture;\n  var real = demo === -1;\n  if (real) alarm('demoDry','[DEMO] Soil dry','WARNING',false);\n  else if (soil !== null) alarm('dry','Soil dry','WARNING',false);\n  if (typeof soil === 'number' && soil >= 0 && soil <= 100 && low >= 0 && low < high && high <= 100) {\n    details.soilPct = soil;\n    details.soilMin = low;\n    details.soilMax = high;\n    details.demo = !real;\n    if (soil < low || soil >= high) {\n      alarm(real ? 'dry' : 'demoDry',real ? 'Soil dry' : '[DEMO] Soil dry','WARNING',soil < low);\n    }\n  }\n  details.waterValid = t.water_level_valid === true;\n  details.waterPct = details.waterValid ? t.water_level_pct : null;\n  details.distanceCm = t.water_distance_cm;\n  alarm('waterFault','Water sensor fault','MAJOR',!details.waterValid);\n  if (details.waterValid && typeof t.tank_refill_needed === 'boolean') {\n    alarm('low','Low water level','WARNING',t.tank_refill_needed);\n  }\n} else {\n  var raw = msg.soil_raw;\n  if (typeof raw === 'number' && raw % 1 === 0 && raw >= 0 && raw <= 4095) {\n    details.soil_raw = raw;\n    details.soil_in_air = raw >= 3500;\n    alarm('air','Zone 2 soil probe in air','WARNING',raw >= 3500);\n  }\n  var temp = msg.temperature, max = Number((metadata.shared_temp_max || '').trim() || NaN);\n  var valid = typeof temp === 'number' && temp >= -40 && temp <= 85;\n  alarm('indoorFault','Indoor sensor fault','MAJOR',!valid);\n  if (valid && max >= -40 && max <= 85 && (temp > max || temp <= max - 2)) {\n    details.temperature = temp;\n    details.tempMax = max;\n    details.clearAt = max - 2;\n    alarm('hot','Over temperature','MAJOR',temp > max);\n  }\n}\nreturn out.length ? out : ignore;",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 2630,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "Raise or clear",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "return [metadata.ghAction];",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 2910,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Raise alarm",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "alarmType": "${ghAlarm}",
+          "alarmDetailsBuildJs": "return msg;",
+          "alarmDetailsBuildTbel": "",
+          "severity": "${ghSeverity}",
+          "propagate": false,
+          "propagateToOwner": false,
+          "propagateToTenant": false,
+          "relationTypes": [],
+          "useMessageAlarmData": false,
+          "overwriteAlarmDetails": false,
+          "dynamicSeverity": true
+        },
+        "additionalInfo": {
+          "layoutX": 3190,
+          "layoutY": 160
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Clear alarm",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "alarmType": "${ghAlarm}",
+          "alarmDetailsBuildJs": "return msg;",
+          "alarmDetailsBuildTbel": ""
+        },
+        "additionalInfo": {
+          "layoutX": 3190,
+          "layoutY": 440
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Record result",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "// A failed alarm operation leaves its flag unchanged for the next observation.\nvar flag = {};\nflag[metadata.ghFlag] = metadata.ghAction === 'Raise';\nreturn {msg:flag,metadata:{scope:'SERVER_SCOPE',notifyDevice:'false'},msgType:'POST_ATTRIBUTES_REQUEST'};",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 3470,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode",
+        "name": "Save device flag",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "configuration": {
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          },
+          "scope": "SERVER_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": true
+        },
+        "additionalInfo": {
+          "layoutX": 3750,
+          "layoutY": 300
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "True"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 2,
+        "type": "True"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 3,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 4,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 5,
+        "type": "Soil"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 6,
+        "type": "Climate"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 9,
+        "type": "Offline"
+      },
+      {
+        "fromIndex": 5,
+        "toIndex": 9,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 6,
+        "toIndex": 7,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 7,
+        "toIndex": 8,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 8,
+        "toIndex": 9,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 10,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 11,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 11,
+        "toIndex": 12,
+        "type": "Raise"
+      },
+      {
+        "fromIndex": 11,
+        "toIndex": 13,
+        "type": "Clear"
+      },
+      {
+        "fromIndex": 12,
+        "toIndex": 14,
+        "type": "Created"
+      },
+      {
+        "fromIndex": 12,
+        "toIndex": 14,
+        "type": "Updated"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 14,
+        "type": "Cleared"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 14,
+        "type": "False"
+      },
+      {
+        "fromIndex": 14,
+        "toIndex": 15,
+        "type": "Success"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}

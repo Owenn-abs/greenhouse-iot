@@ -1,4 +1,4 @@
-# Node A · Zone 1 soil demo
+# Node A · Zone 1 soil
 
 Node A targets Yolo UNO using the [lab board definition](boards/yolo_uno.json) for 8 MB flash. Check the flash size before uploading.
 
@@ -37,3 +37,15 @@ Map `demo_soil_pct` as an Integer using `${demo_soil_pct}` on `gh/node-a/telemet
 The local controller stops the pump on low, invalid or stale water readings, or when the command duration expires, even without MQTT. Manual OFF remains available.
 
 In Auto, an accepted manual fan command stops the pump and switches to Manual. An accepted manual pump command turns off the fan and switches to Manual. A rejected command leaves the mode and both outputs unchanged. Once in Manual, the two outputs operate independently.
+
+## Local Web UI
+
+Node A serves an embedded monitoring and control page on port `80` when Wi-Fi and web credentials are configured in [include/secrets.h](include/secrets.h):
+
+```c
+#define GH_WEB_USERNAME "admin"
+#define GH_WEB_PASSWORD "change-me"
+```
+
+Leave either `GH_WEB_USERNAME` or `GH_WEB_PASSWORD` empty to disable the local web server. An existing `secrets.h` without these macros also compiles and keeps the web server disabled.
+

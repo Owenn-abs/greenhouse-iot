@@ -18,6 +18,7 @@
       "subscriptionQos": 1,
       "converter": {
         "type": "json",
+        "useReceivedTs": true,
         "deviceInfo": {
           "deviceNameExpression": "gh-node-b",
           "deviceNameExpressionSource": "constant",
@@ -49,6 +50,7 @@
       "subscriptionQos": 1,
       "converter": {
         "type": "json",
+        "useReceivedTs": true,
         "deviceInfo": {
           "deviceNameExpression": "gh-node-a",
           "deviceNameExpressionSource": "constant",
@@ -76,16 +78,161 @@
             "key": "simulated",
             "type": "boolean",
             "value": "${simulated}"
+          },
+          {
+            "key": "seq",
+            "type": "integer",
+            "value": "${seq}"
+          },
+          {
+            "key": "water_distance_cm",
+            "type": "double",
+            "value": "${water_distance_cm}"
+          },
+          {
+            "key": "water_level_pct",
+            "type": "double",
+            "value": "${water_level_pct}"
+          },
+          {
+            "key": "water_level_valid",
+            "type": "boolean",
+            "value": "${water_level_valid}"
+          },
+          {
+            "key": "tank_water_available",
+            "type": "boolean",
+            "value": "${tank_water_available}"
+          },
+          {
+            "key": "tank_refill_needed",
+            "type": "boolean",
+            "value": "${tank_refill_needed}"
+          },
+          {
+            "key": "light",
+            "type": "double",
+            "value": "${light}"
+          },
+          {
+            "key": "zone3_temperature",
+            "type": "double",
+            "value": "${zone3_temperature}"
+          },
+          {
+            "key": "zone3_humidity",
+            "type": "double",
+            "value": "${zone3_humidity}"
+          },
+          {
+            "key": "modbus_errors",
+            "type": "integer",
+            "value": "${modbus_errors}"
+          },
+          {
+            "key": "soil_raw",
+            "type": "integer",
+            "value": "${soil_raw}"
+          },
+          {
+            "key": "soil_moisture",
+            "type": "double",
+            "value": "${soil_moisture}"
+          },
+          {
+            "key": "soil_valid",
+            "type": "boolean",
+            "value": "${soil_valid}"
+          },
+          {
+            "key": "soil_in_air",
+            "type": "boolean",
+            "value": "${soil_in_air}"
+          },
+          {
+            "key": "demo_soil_pct",
+            "type": "integer",
+            "value": "${demo_soil_pct}"
           }
         ]
+      }
+    },
+    {
+      "topicFilter": "gh/node-a/info",
+      "subscriptionQos": 1,
+      "converter": {
+        "type": "json",
+        "deviceInfo": {
+          "deviceNameExpression": "gh-node-a",
+          "deviceNameExpressionSource": "constant",
+          "deviceProfileExpressionSource": "constant",
+          "deviceProfileExpression": "greenhouse-node"
+        },
+        "attributes": [
+          {
+            "key": "ip",
+            "type": "string",
+            "value": "${ip}"
+          }
+        ],
+        "timeseries": []
       }
     }
   ],
   "requestsMapping": {
-    "connectRequests": [],
-    "disconnectRequests": [],
+    "connectRequests": [
+      {
+        "topicFilter": "gh/gateway/status/gh-node-b/online",
+        "deviceInfo": {
+          "deviceNameExpression": "gh-node-b",
+          "deviceNameExpressionSource": "constant",
+          "deviceProfileExpressionSource": "constant",
+          "deviceProfileExpression": "greenhouse-node"
+        }
+      },
+      {
+        "topicFilter": "gh/gateway/status/gh-node-a/online",
+        "deviceInfo": {
+          "deviceNameExpression": "gh-node-a",
+          "deviceNameExpressionSource": "constant",
+          "deviceProfileExpressionSource": "constant",
+          "deviceProfileExpression": "greenhouse-node"
+        }
+      }
+    ],
+    "disconnectRequests": [
+      {
+        "topicFilter": "gh/gateway/status/gh-node-b/offline",
+        "deviceInfo": {
+          "deviceNameExpression": "gh-node-b",
+          "deviceNameExpressionSource": "constant"
+        }
+      },
+      {
+        "topicFilter": "gh/gateway/status/gh-node-a/offline",
+        "deviceInfo": {
+          "deviceNameExpression": "gh-node-a",
+          "deviceNameExpressionSource": "constant"
+        }
+      }
+    ],
     "attributeRequests": [],
-    "attributeUpdates": [],
+    "attributeUpdates": [
+      {
+        "deviceNameFilter": "^gh-node-b$",
+        "attributeFilter": "^tele_period_s$",
+        "topicExpression": "cmnd/gh-node-b/TelePeriod",
+        "valueExpression": "${attributeValue}",
+        "retain": false
+      },
+      {
+        "deviceNameFilter": "^gh-node-a$",
+        "attributeFilter": "^(tele_period_s|soil_min|soil_max|temp_max)$",
+        "topicExpression": "gh/node-a/attributes",
+        "valueExpression": "{\"${attributeKey}\":${attributeValue}}",
+        "retain": true
+      }
+    ],
     "serverSideRpc": [
       {
         "type": "oneWay",

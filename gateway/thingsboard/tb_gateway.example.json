@@ -9,7 +9,8 @@
       "enable": true,
       "enableCustom": true,
       "statsSendPeriodInSeconds": 60,
-      "customStatsSendPeriodInSeconds": 3600
+      "customStatsSendPeriodInSeconds": 60,
+      "configuration": "statistics.json"
     },
     "deviceFiltering": {
       "enable": false,
@@ -39,7 +40,7 @@
     "deviceMessagesRateLimits": "DEFAULT_MESSAGES_RATE_LIMIT",
     "deviceRateLimits": "DEFAULT_TELEMETRY_RATE_LIMIT",
     "deviceDpRateLimits": "DEFAULT_TELEMETRY_DP_RATE_LIMIT",
-    "ts": 1796993157215
+    "ts": 1797003224998
   },
   "storage": {
     "type": "sqlite",
@@ -56,7 +57,7 @@
     "max_db_amount": 3,
     "oversize_check_period": 1,
     "writing_batch_size": 1,
-    "ts": 1796993157215
+    "ts": 1797003224998
   },
   "grpc": {
     "enabled": false,

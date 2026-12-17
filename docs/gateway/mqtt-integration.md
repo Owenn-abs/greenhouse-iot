@@ -1,6 +1,6 @@
 # MQTT integration
 
-The `gh-mqtt` connector connects to Mosquitto over MQTT 3.1.1 and maps telemetry to the CoreIOT devices `gh-node-a` and `gh-node-b` under the `greenhouse-node` profile. The checked-in connector snapshot contains two telemetry mappings and three one-way RPC mappings. The later Pi settings are listed in [Configuration snapshots and runtime differences](deployment-and-configuration.md#configuration-snapshots-and-runtime-differences).
+The `gh-mqtt` connector connects to Mosquitto over MQTT 3.1.1 and maps telemetry to the CoreIOT devices `gh-node-a` and `gh-node-b` under the `greenhouse-node` profile. Both telemetry converters use `useReceivedTs: true`. See [Configuration snapshots and runtime differences](deployment-and-configuration.md#configuration-snapshots-and-runtime-differences).
 
 ## Telemetry uplink
 
@@ -14,7 +14,7 @@ Node B publishes Tasmota JSON from the physical ESP32 to `tele/gh-node-b/SENSOR`
 
 Keep `soil_raw` out of irrigation decisions until soil calibration and validity checks have been verified. [Physical Node B payloads and CoreIOT readings](gateway-evidence.md#telemetry-from-physical-node-b)
 
-For Node A, the PoC used simulated data on `gh/node-a/telemetry` with a QoS 1 subscription. The converter maps `pump` and `fan` as integers, `mode` as a string, and `simulated` as a boolean. The physical sensors and outputs still need integration testing. [Simulated payload and CoreIOT values](gateway-evidence.md#simulated-node-a-telemetry) · [Checked-in connector mapping](../../gateway/thingsboard/ghMqtt.example.json)
+Node A publishes 19 mapped fields on `gh/node-a/telemetry` covering output state, sequence, water, light, outdoor climate, Modbus errors and soil. Keep `demo_soil_pct` separate from physical `soil_moisture`. The connector maps `ip` from `gh/node-a/info` as a client attribute. [Simulated payload and CoreIOT values](gateway-evidence.md#simulated-node-a-telemetry) · [Checked-in connector mapping](../../gateway/thingsboard/ghMqtt.example.json)
 
 ## RPC downlink
 
@@ -37,9 +37,13 @@ The host-side adapter subscribes to the original topics with QoS 1 on each broke
 | `gh/node-a/status` | `online` / `offline` | `gh/gateway/status/gh-node-a/online` and `gh/gateway/status/gh-node-a/offline` |
 | `tele/gh-node-b/LWT` | `Online` / `Offline` | `gh/gateway/status/gh-node-b/online` and `gh/gateway/status/gh-node-b/offline` |
 
-The tested Node B Connect mapping matches `gh/gateway/status/gh-node-b/online`, and the Disconnect mapping matches `gh/gateway/status/gh-node-b/offline`. Both use the constant device name `gh-node-b` from their configuration. The adapter also includes a `deviceName` field in its JSON payload. The adapter recognizes both node topics, and Node A still needs connector mappings and a physical power-cycle test. The adapter uses only Mosquitto credentials. The Gateway owns the CoreIOT session and handles telemetry, downlinks, and buffering. [Node B connector logs](gateway-evidence.md#lwt-adapter-and-coreiot-device-state) · [LWT adapter source](../../gateway/thingsboard/lwt_adapter.py)
+The tested Node B Connect mapping matches `gh/gateway/status/gh-node-b/online`, and the Disconnect mapping matches `gh/gateway/status/gh-node-b/offline`. Both use the constant device name `gh-node-b` from their configuration. The adapter also includes a `deviceName` field in its JSON payload. The connector also maps both derived Node A events to `gh-node-a`. The adapter uses only Mosquitto credentials. The Gateway owns the CoreIOT session and handles telemetry, downlinks, and buffering. [Node B connector logs](gateway-evidence.md#lwt-adapter-and-coreiot-device-state) · [LWT adapter source](../../gateway/thingsboard/lwt_adapter.py)
 
 CoreIOT server attributes recorded the physical Node B disconnect and reconnect. The test set the platform's per-device `inactivityTimeout` to `30000` ms. The Gateway's inactivity check is configured separately in `tb_gateway.json`. Automatic resynchronization after a Gateway-only restart remains unverified. The adapter's derived events are non-retained, so the Gateway needs a fresh event or another source of state on reconnect. [Physical power-cycle log](gateway-evidence.md#physical-node-b-power-cycle) · [CoreIOT event timestamps](gateway-evidence.md#cloud-state-behavior) · [Service startup and resynchronization limit](gateway-evidence.md#lwt-adapter-service-startup)
+
+## Node A Shared Attributes
+
+The connector forwards `tele_period_s`, `soil_min`, `soil_max` and `temp_max` individually to `gh/node-a/attributes` as retained JSON. Only the last update on this topic is retained. Node A merges updates with its saved settings.
 
 ## Node B Shared Attributes
 

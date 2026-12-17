@@ -414,7 +414,7 @@ $ git ls-files -- docker-compose.yml tb_gateway.json ghMqtt.json ../.env
 
 At the time of the check, `git ls-files` returned no entries for the live files. The runtime JSON files were stored outside the checkout, and the example files were still untracked.
 
-The three examples predate the LWT mappings, Shared Attributes, and custom statistics settings. The [deployment guide](deployment-and-configuration.md#configuration-snapshots-and-runtime-differences) records the differences still visible in the checkout.
+The original examples predated the LWT mappings, Shared Attributes, and custom statistics settings. The two JSON templates were refreshed from the 2026-12-17 Pi export. The [deployment guide](deployment-and-configuration.md#configuration-snapshots-and-runtime-differences) records the differences still visible in the checkout.
 
 ## Physical Node B power cycle
 
@@ -640,4 +640,4 @@ The table relates the PoC evidence to the project plan's acceptance checks.
 - Repeat the outage check for at least three minutes with both physical nodes, compare each source and recovered record and timestamp, and test whether pending records survive a controlled container recreation.
 - Check that CoreIOT state converges when only the Gateway restarts. Decide which health values should also be stored as client attributes.
 - Build and exercise the Local Web UI over the LAN during a cloud outage, including status, readings, actuator controls, cloud connectivity, and queue length.
-- Refresh the shareable configuration examples from the later working settings and confirm credential rotation separately.
+- Verify the custom statistics definitions in the separate `statistics.json` file and confirm credential rotation separately.

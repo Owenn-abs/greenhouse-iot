@@ -4,6 +4,7 @@
 #include "sensors.h"
 #include "settings.h"
 #include "telemetry.h"
+#include "web_server.h"
 
 namespace {
 Settings settings;
@@ -29,6 +30,7 @@ void setup() {
 
     beginSensors();
     startNetwork();
+    startWebServer();
 }
 
 void loop() {
@@ -42,6 +44,7 @@ void loop() {
     Controller state;
     if (getLatestState(state)) {
         reportIfDue(state, sensors, settings.period);
+        handleWebServer(state, sensors, settings);
     }
 
     delay(5);

@@ -9,6 +9,12 @@ from statistics import median
 
 from .commands import Commands
 
+# Same ADC references as firmware/node-a/include/config.h.
+SOIL_DRY_ADC = 2800
+SOIL_WET_ADC = 2000
+SOIL_WET_MIN_ADC = 1900
+SOIL_AIR_ADC = 3500
+
 TOPICS = {
     "gh/node-a/telemetry": ("a", "sample"),
     "gh/node-a/status": ("a", "lwt"),
@@ -48,7 +54,7 @@ def normalize_a(raw):
     data["zone3_humidity"] = number(raw.get("zone3_humidity"), 0, 100)
     data["modbus_errors"] = integer(raw.get("modbus_errors"), 0, 2**32 - 1)
     data["soil_raw"] = integer(raw.get("soil_raw"), 0, 4095)
-    data["soil_in_air"] = raw.get("soil_in_air") is True or (data["soil_raw"] or 0) >= 3500
+    data["soil_in_air"] = raw.get("soil_in_air") is True or (data["soil_raw"] or 0) >= SOIL_AIR_ADC
     if raw.get("soil_valid") is True and data["soil_raw"] is not None and not data["soil_in_air"]:
         data["soil_moisture"] = number(raw.get("soil_moisture"), 0, 100)
     data["soil_valid"] = data.get("soil_moisture") is not None
@@ -66,6 +72,7 @@ def normalize_a(raw):
 def normalize_b(raw):
     dht = raw.get("DHT20")
     adc = raw.get("ANALOG")
+    soil = integer(adc.get("A1"), 0, 4095) if isinstance(adc, dict) else None
     if not isinstance(dht, dict):
         dht = {}
     data = {
@@ -73,8 +80,12 @@ def normalize_b(raw):
         if raw.get("TempUnit", "C") == "C"
         else None,
         "humidity": number(dht.get("Humidity"), 0, 100),
-        "soil_raw": integer(adc.get("A1"), 0, 4095) if isinstance(adc, dict) else None,
+        "soil_raw": soil,
+        "soil_in_air": soil >= SOIL_AIR_ADC if soil is not None else None,
+        "soil_valid": SOIL_WET_MIN_ADC <= soil <= SOIL_DRY_ADC if soil is not None else None,
     }
+    if data["soil_valid"]:
+        data["soil_moisture"] = min(100, 100 * (SOIL_DRY_ADC - soil) / (SOIL_DRY_ADC - SOIL_WET_ADC))
     # Explicit sensor failures must clear previous readings immediately.
     if isinstance(raw.get("DHT20"), dict) or isinstance(adc, dict):
         return data

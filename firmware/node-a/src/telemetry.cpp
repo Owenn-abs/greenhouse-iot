@@ -51,7 +51,8 @@ void report(const Controller& state, const Readings& sensors, TimeMs now) {
     root["pump"] = int(state.pump);
     root["fan"] = int(state.fan);
     root["mode"] = state.automatic ? "auto" : "manual";
-    root["simulated"] = !GH_DRIVE_LOADS;
+    root["simulated"] = false;  // The pump and fan outputs are live in both builds.
+    root["demo_soil_pct"] = GH_DEMO_MODE ? state.demo.percent(state.pump, now) : -1;
     addWaterData(root, state, now);
     addSensorData(root, sensors, now);
 
@@ -72,7 +73,8 @@ void reportIfDue(const Controller& state, const Readings& sensors, unsigned peri
     static uint32_t lastRevision = 0;
     const TimeMs now = clockMs();
     const bool stateChanged = state.revision != lastRevision;
-    const bool periodElapsed = now - lastReport >= periodSeconds * 1000ULL;
+    const TimeMs interval = GH_DEMO_MODE ? 1000ULL : periodSeconds * 1000ULL;
+    const bool periodElapsed = now - lastReport >= interval;
     if (reportRequested.exchange(false) || stateChanged || periodElapsed) {
         report(state, sensors, now);
         lastReport = now;

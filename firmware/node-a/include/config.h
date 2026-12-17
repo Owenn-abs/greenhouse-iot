@@ -1,7 +1,13 @@
 #pragma once
 
-// Keep both outputs LOW in bench mode. Enable only after checking the loads.
-#define GH_DRIVE_LOADS 1
+// 1 simulates Zone 1 soil and allows one automatic pump run per boot.
+// Both builds use real water readings and drive the pump and fan pins.
+#ifndef GH_DEMO_MODE
+#define GH_DEMO_MODE 1
+#endif
+#if GH_DEMO_MODE != 0 && GH_DEMO_MODE != 1
+#error "GH_DEMO_MODE must be 0 or 1"
+#endif
 
 // ESP32 GPIO numbers shared by MKE-K01 and Yolo UNO.
 #define GH_PIN_TRIG 6

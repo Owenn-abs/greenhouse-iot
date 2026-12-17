@@ -20,6 +20,7 @@ const text = (tag, value, cls = '') => {
   return el
 }
 const value = (v, unit, digits = 1) => (Number.isFinite(v) ? fmt(v, digits) + ' ' + unit : '—')
+const soilValue = (data) => data.soil_in_air ? t('dry') : value(data.soil_moisture, '%', 0)
 const status = (v, label = v) =>
   text('span', t(label), 'status ' + ({ online: 'good', offline: 'bad', stale: 'caution' }[v] || ''))
 const date = (at) =>
@@ -94,9 +95,7 @@ function devices(a, b) {
       ],
       [
         t(first ? 'soil1' : 'soil2'),
-        value(data.soil_raw, 'ADC', 0) +
-          ' · ' +
-          (first ? (data.soil_in_air ? t('dry') : value(data.soil_moisture, '%', 0)) : t('uncalibrated')),
+        value(data.soil_raw, 'ADC', 0) + ' · ' + soilValue(data),
       ],
     )
     lines(first ? 'detailA' : 'detailB', rows)
@@ -139,8 +138,8 @@ function gateway() {
 function map(a, b) {
   $('mapOutside').textContent = value(a.zone3_temperature, '°C') + ' · ' + value(a.zone3_humidity, '%')
   $('mapInside').textContent = value(b.temperature, '°C') + ' · ' + value(b.humidity, '%')
-  $('mapSoil').textContent = a.soil_in_air ? t('dry') : value(a.soil_moisture, '%', 0)
-  $('mapADC').textContent = value(b.soil_raw, 'ADC', 0)
+  $('mapSoil').textContent = soilValue(a)
+  $('mapSoilB').textContent = soilValue(b)
   $('mapFan').style.color = a.fan ? 'var(--green)' : 'var(--sub)'
   $('pipe').style.opacity = a.pump ? '1' : '.3'
   lines('mapReadings', [
@@ -151,7 +150,7 @@ function map(a, b) {
     [t('pump'), output(a.pump)],
     [t('fan'), output(a.fan)],
     [t('outputs'), a.simulated == null ? '—' : t(a.simulated ? 'bench' : 'live')],
-    [t('soil2'), t('uncalibrated')],
+    [t('soil2'), value(b.soil_raw, 'ADC', 0)],
   ])
 }
 function watering({ items, summary }) {

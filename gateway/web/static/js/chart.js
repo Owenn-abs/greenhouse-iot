@@ -10,7 +10,10 @@ const series = {
     ['a', 'zone3_humidity', 'outside', '%'],
   ],
   adc: [['b', 'soil_raw', 'soil2', 'ADC']],
-  soil: [['a', 'soil_moisture', 'soil1', '%']],
+  soil: [
+    ['a', 'soil_moisture', 'soil1', '%'],
+    ['b', 'soil_moisture', 'soil2', '%'],
+  ],
   light: [['a', 'light', 'light', 'lx']],
   water: [['a', 'water_level_pct', 'tank', '%']],
 }

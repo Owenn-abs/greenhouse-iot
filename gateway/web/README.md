@@ -5,7 +5,7 @@ The dashboard runs on the Raspberry Pi and connects to both greenhouse nodes thr
 ## Features
 
 - Compare indoor and outdoor temperature and humidity.
-- Track light intensity, tank water level, and soil moisture in Zone 1. Zone 2 shows the raw soil sensor reading.
+- Track light, tank level and soil moisture in both zones. Zone 2 estimates moisture from its raw ADC reading using the same reference points as Zone 1. Compare both percentages in History or inspect Zone 2 ADC separately.
 - Open the greenhouse map to compare the two growing zones and check the tank, pump, and fan.
 - Inspect each node’s sensors, connection, last update, and reporting interval.
 - Monitor Pi resources, local services, the CoreIOT connection, and the gateway queue.

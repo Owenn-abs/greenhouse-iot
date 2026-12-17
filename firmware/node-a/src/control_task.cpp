@@ -11,10 +11,8 @@ QueueHandle_t commands;
 QueueHandle_t snapshots;
 
 void writeOutputs(const Controller& state) {
-    const bool runPump = GH_DRIVE_LOADS && state.pump;
-    const bool runFan = GH_DRIVE_LOADS && state.fan;
-    digitalWrite(GH_PIN_PUMP, runPump ? HIGH : LOW);
-    digitalWrite(GH_PIN_FAN, runFan ? HIGH : LOW);
+    digitalWrite(GH_PIN_PUMP, state.pump ? HIGH : LOW);
+    digitalWrite(GH_PIN_FAN, state.fan ? HIGH : LOW);
 }
 
 // Only this task writes the pump and fan pins after startup.

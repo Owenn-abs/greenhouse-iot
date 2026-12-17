@@ -13,8 +13,11 @@ Readings sensors;
 void setup() {
     setupOutputPins();
     Serial.begin(115200);
-    Serial.printf("gh-node-a | flash=%u PSRAM=%u bytes | %s\n",
-                  ESP.getFlashChipSize(), ESP.getPsramSize(), GH_DRIVE_LOADS ? "LIVE" : "BENCH");
+    Serial.printf("gh-node-a | flash=%u PSRAM=%u bytes | LIVE outputs\n",
+                  ESP.getFlashChipSize(), ESP.getPsramSize());
+#if GH_DEMO_MODE
+    Serial.println("DEMO | Zone 1 soil starts at 25% | real water sensor | one pump run per boot");
+#endif
 
     // Start the pump control task before accepting MQTT commands.
     if (!startControlTask() || !beginSettings(settings)) {

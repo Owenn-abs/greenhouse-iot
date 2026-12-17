@@ -30,7 +30,7 @@ void readSoil(Readings& sensors, bool diagnose) {
     if (sensors.soilInAir()) {
         sensors.soilPct = NAN;
         if (diagnose) {
-            Serial.printf("[Soil] ADC=%d - ngoài không khí\n", sensors.soilRaw);
+            Serial.printf("[Soil] ADC=%d - in air\n", sensors.soilRaw);
         }
         return;
     }

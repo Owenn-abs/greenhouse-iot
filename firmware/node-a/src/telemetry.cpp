@@ -48,13 +48,7 @@ void report(const Controller& state, const Readings& sensors, TimeMs now) {
     JsonObject root = doc.to<JsonObject>();
 
     root["seq"] = ++seq;
-    root["pump"] = int(state.pump);
-    root["fan"] = int(state.fan);
-    root["mode"] = state.automatic ? "auto" : "manual";
-    root["simulated"] = false;  // The pump and fan outputs are live in both builds.
-    root["demo_soil_pct"] = GH_DEMO_MODE ? state.demo.percent(state.pump, now) : -1;
-    addWaterData(root, state, now);
-    addSensorData(root, sensors, now);
+    populateStateFields(root, state, sensors, now);
 
     char json[768];
     if (!doc.overflowed() && serializeJson(doc, json, sizeof(json)) < sizeof(json)) {
@@ -63,6 +57,16 @@ void report(const Controller& state, const Readings& sensors, TimeMs now) {
     }
 }
 } // namespace
+
+void populateStateFields(JsonObject root, const Controller& state, const Readings& sensors, TimeMs now) {
+    root["pump"] = int(state.pump);
+    root["fan"] = int(state.fan);
+    root["mode"] = state.automatic ? "auto" : "manual";
+    root["simulated"] = false;  // The pump and fan outputs are live in both builds.
+    root["demo_soil_pct"] = GH_DEMO_MODE ? state.demo.percent(state.pump, now) : -1;
+    addWaterData(root, state, now);
+    addSensorData(root, sensors, now);
+}
 
 void requestTelemetry() {
     reportRequested = true;

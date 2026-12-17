@@ -92,10 +92,22 @@ void mqttEvent(void*, esp_event_base_t, int32_t id, void* data) {
 }
 } // namespace
 
+bool isWifiConfigured() {
+    return GH_WIFI_SSID[0] != '\0';
+}
+
+bool isMqttConfigured() {
+    return isWifiConfigured() && GH_MQTT_BROKER[0] != '\0' &&
+           GH_MQTT_USERNAME[0] != '\0' && GH_MQTT_PASSWORD[0] != '\0';
+}
+
+bool isMqttConnected() {
+    return connected.load();
+}
+
 void startNetwork() {
-    const bool configured = GH_WIFI_SSID[0] && GH_MQTT_BROKER[0] && GH_MQTT_USERNAME[0] && GH_MQTT_PASSWORD[0];
-    if (!configured) {
-        Serial.println("Serial bench: configure include/secrets.h to enable MQTT");
+    if (!isWifiConfigured()) {
+        Serial.println("Serial bench: configure include/secrets.h to enable Wi-Fi");
         return;
     }
 
@@ -103,6 +115,11 @@ void startNetwork() {
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(true);
     WiFi.begin(GH_WIFI_SSID, GH_WIFI_PASSWORD);
+
+    if (!isMqttConfigured()) {
+        Serial.println("MQTT disabled: configure broker and credentials in include/secrets.h to enable MQTT");
+        return;
+    }
 
     esp_mqtt_client_config_t cfg{};
     cfg.host = GH_MQTT_BROKER;
@@ -127,9 +144,28 @@ void startNetwork() {
 
 void reconnectWifiIfNeeded() {
     static TimeMs lastAttempt = 0;
+    static TimeMs lastStatusLog = 0;
+    static bool wifiLogged = false;
+    if (!isWifiConfigured()) {
+        return;
+    }
     const TimeMs now = clockMs();
-    if (mqtt && WiFi.status() != WL_CONNECTED && now - lastAttempt >= 10000) {
+    const wl_status_t status = WiFi.status();
+    if (status == WL_CONNECTED) {
+        if (!wifiLogged || now - lastStatusLog >= 10000) {
+            wifiLogged = true;
+            lastStatusLog = now;
+            Serial.printf("[Net] http://%s/ | RSSI=%d dBm | MQTT=%s\n",
+                          WiFi.localIP().toString().c_str(),
+                          WiFi.RSSI(),
+                          isMqttConfigured() ? (isMqttConnected() ? "online" : "offline") : "disabled");
+        }
+        return;
+    }
+    wifiLogged = false;
+    if (now - lastAttempt >= 10000) {
         lastAttempt = now;
+        Serial.printf("[Net] Wi-Fi disconnected (status=%d), reconnecting...\n", int(status));
         WiFi.reconnect();
     }
 }

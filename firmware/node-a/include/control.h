@@ -25,6 +25,7 @@ struct Controller {
     bool fan = false;
     bool automatic = false;
     SoilDemo demo;
+    bool demoRuleUsed = false;
 
     float distance = NAN;  // Distance from the sensor to the water surface (cm)
     float water = NAN;     // Calibrated water level (%)
@@ -92,16 +93,13 @@ struct Controller {
 
 private:
     void stopPump(TimeMs now) {
-        if (GH_DEMO_MODE && pump) {
-            demo.stoppedAt = now;
-            demo.finished = true;
-        }
+        if (GH_DEMO_MODE && pump) demo.recordTransition(pump, now);
         pump = false;
     }
 
     void applyPump(const Command& command, TimeMs now) {
         if (command.value) {
-            if (GH_DEMO_MODE && (!command.rule || demo.finished)) return;
+            if (GH_DEMO_MODE && command.rule && !pump && demoRuleUsed) return;
             if (!available(now)) return;
             if (command.seconds < 1 || command.seconds > GH_MAX_PUMP_SECONDS) return;
             // Discard any start request queued before the last safety stop.
@@ -119,7 +117,10 @@ private:
             if (!pump || deadline < pumpUntil) {
                 pumpUntil = deadline;
             }
-            if (GH_DEMO_MODE && !pump) demo.startedAt = now;
+            if (GH_DEMO_MODE && !pump) {
+                demo.recordTransition(pump, now);
+                if (command.rule) demoRuleUsed = true;
+            }
             pump = true;
         } else {
             stopPump(now);

@@ -3,20 +3,25 @@
 
 // The control task records output transitions even when MQTT is disconnected.
 struct SoilDemo {
-    uint64_t startedAt = 0;
-    uint64_t stoppedAt = 0;
-    bool finished = false;
+    uint64_t changedAt = 0;
+    int percentAtChange = 25;
+
+    // Capture the current moisture before the pump changes state.
+    void recordTransition(bool wasOn, uint64_t now) {
+        percentAtChange = percent(wasOn, now);
+        changedAt = now;
+    }
 
     int percent(bool pumpOn, uint64_t now) const {
-        if (!pumpOn && !finished) return 25;
-
-        // Gain five percentage points per second of pump ON time.
-        const uint64_t runMs = (finished ? stoppedAt : now) - startedAt;
-        const int peak = runMs >= 15000 ? 100 : 25 + int(runMs / 200);
-        if (!finished || peak <= 60) return peak;
-
-        // Lose one point every five seconds, then hold at 60% for the demo.
-        const uint64_t loss = (now - stoppedAt) / 5000;
-        return loss >= uint64_t(peak - 60) ? 60 : peak - int(loss);
+        const uint64_t elapsed = now - changedAt;
+        if (pumpOn) {
+            // Gain five points per second, up to 100%.
+            const uint64_t gain = elapsed / 200;
+            return gain >= uint64_t(100 - percentAtChange) ? 100 : percentAtChange + int(gain);
+        }
+        if (percentAtChange <= 60) return percentAtChange;
+        // Lose one point every five seconds until the reading settles at 60%.
+        const uint64_t loss = elapsed / 5000;
+        return loss >= uint64_t(percentAtChange - 60) ? 60 : percentAtChange - int(loss);
     }
 };

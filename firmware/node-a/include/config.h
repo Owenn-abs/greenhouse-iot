@@ -1,6 +1,6 @@
 #pragma once
 
-// 1 adds a Zone 1 soil demo for one watering cycle per boot.
+// 1 simulates Zone 1 soil and allows one automatic pump run per boot.
 // Both builds use real water readings and drive the pump and fan pins.
 #ifndef GH_DEMO_MODE
 #define GH_DEMO_MODE 1

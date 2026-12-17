@@ -1,0 +1,619 @@
+{
+  "ruleChain": {
+    "name": "GH - Automation",
+    "type": "CORE",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": false,
+    "configuration": null,
+    "additionalInfo": null
+  },
+  "metadata": {
+    "version": 3,
+    "firstNodeIndex": 0,
+    "nodes": [
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbOriginatorTypeFilterNode",
+        "name": "Devices only",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "originatorTypes": [
+            "DEVICE"
+          ]
+        },
+        "additionalInfo": {
+          "layoutX": 160,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Accept greenhouse events",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var name = metadata.deviceName;\nif (name !== 'gh-node-a' && name !== 'gh-node-b') return false;\nif (String(metadata.backfill) === 'true' || String(metadata.replayed) === 'true' ||\n    msg.backfill === true || msg.replayed === true) return false;\nif (msgType === 'DISCONNECT_EVENT' || msgType === 'INACTIVITY_EVENT') return true;\nif (msgType !== 'POST_TELEMETRY_REQUEST') return false;\nvar ts = Number(metadata.ts);\nif (!(ts > 0 && ts <= Date.now() && ts % 1 === 0)) return false;\n// A separate measurement such as {demo_soil_pct:25} is not a controller snapshot.\n// Never assemble one from the latest readings of different samples.\nif (name === 'gh-node-a') {\n  return typeof msg.seq === 'number' && msg.seq >= 1 && msg.seq % 1 === 0 &&\n    msg.mode !== undefined && msg.pump !== undefined && msg.fan !== undefined && msg.simulated !== undefined;\n}\nreturn true;",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 430,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Greenhouse samples",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var name = metadata.deviceName;\nvar ts = msgType === 'POST_TELEMETRY_REQUEST' ? metadata.ts : Date.now();\nvar demo = name === 'gh-node-a' && typeof msg.demo_soil_pct === 'number' && msg.demo_soil_pct >= 0;\nreturn {msg:msg,metadata:{ghSource:name,ts:String(ts),maxAge:demo ? '5000' : '15000'},msgType:msgType};",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 700,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "Node A or B",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "if (metadata.ghSource === 'gh-node-a') return ['Node A'];\nreturn msgType === 'POST_TELEMETRY_REQUEST' ? ['Node B','Soil'] : ['Node B'];",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 970,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Zone 2 moisture",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var raw = msg.soil_raw;\nvar adc = typeof raw === 'number' && raw % 1 === 0 && raw >= 0 && raw <= 4095;\nvar soil = {soil_valid:adc && raw >= 1900 && raw <= 2800};\nif (adc) soil.soil_in_air = raw >= 3500;\nif (soil.soil_valid) soil.soil_moisture = Math.min(100, (2800 - raw) / 8);\nreturn {msg:soil,metadata:{ts:metadata.ts},msgType:msgType};",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 1250,
+          "layoutY": 630
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgTimeseriesNode",
+        "name": "Save on Node B",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "configuration": {
+          "defaultTTL": 0,
+          "useServerTs": false,
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          }
+        },
+        "additionalInfo": {
+          "layoutX": 1530,
+          "layoutY": 630
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.metadata.TbGetAttributesNode",
+        "name": "Indoor sample",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "configuration": {
+          "clientAttributeNames": [],
+          "sharedAttributeNames": [],
+          "serverAttributeNames": [
+            "active"
+          ],
+          "latestTsKeyNames": [
+            "temperature"
+          ],
+          "tellFailureIfAbsent": false,
+          "getLatestValueWithTs": true,
+          "fetchTo": "METADATA"
+        },
+        "additionalInfo": {
+          "layoutX": 1250,
+          "layoutY": 450
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Check Node B",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "if (msgType !== 'POST_TELEMETRY_REQUEST') return true;\nreturn metadata.ss_active === 'true' &&\n  (!metadata.temperature || JSON.parse(metadata.temperature).ts <= Number(metadata.ts));",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 1530,
+          "layoutY": 450
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Keep sample metadata",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "// Read active from A independently of B.\nreturn {msg:msg,metadata:{ghSource:metadata.ghSource,ts:metadata.ts,maxAge:metadata.maxAge},msgType:msgType};",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 1810,
+          "layoutY": 450
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbChangeOriginatorNode",
+        "name": "Target gh-node-a",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "originatorSource": "ENTITY",
+          "entityType": "DEVICE",
+          "entityNamePattern": "gh-node-a",
+          "relationsQuery": null
+        },
+        "additionalInfo": {
+          "layoutX": 2090,
+          "layoutY": 450
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.flow.TbCheckpointNode",
+        "name": "Order controls on A",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": "SequentialByOriginator",
+        "configurationVersion": 1,
+        "configuration": {},
+        "additionalInfo": {
+          "layoutX": 2370,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.metadata.TbGetAttributesNode",
+        "name": "Node A settings",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "configuration": {
+          "clientAttributeNames": [],
+          "sharedAttributeNames": [
+            "soil_min",
+            "soil_max",
+            "temp_max"
+          ],
+          "serverAttributeNames": [
+            "active",
+            "gh_rpc_enabled",
+            "gh_control"
+          ],
+          "latestTsKeyNames": [
+            "seq",
+            "mode",
+            "fan",
+            "simulated"
+          ],
+          "tellFailureIfAbsent": false,
+          "getLatestValueWithTs": true,
+          "fetchTo": "METADATA"
+        },
+        "additionalInfo": {
+          "layoutX": 2650,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Check control session",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var a = metadata.ghSource === 'gh-node-a';\nvar now = Date.now(), ts = Number(metadata.ts);\nvar s = metadata.ss_gh_control ? JSON.parse(metadata.ss_gh_control) :\n  {armed:false,locked:true,mode:'unknown',pumpPreview:'hold',fanPreview:'hold'};\nif (typeof s.locked !== 'boolean' || typeof s.armed !== 'boolean') throw Error('Invalid gh_control');\nvar before = JSON.stringify(s);\nvar key = a ? 'pump' : 'fan';\nvar enabled = metadata.ss_gh_rpc_enabled === 'true' && metadata.ss_active === 'true';\nvar offline = msgType !== 'POST_TELEMETRY_REQUEST';\nvar expired = now - ts > Number(metadata.maxAge);\nvar previous = a ? s.aSince : s.bSince;\n// Select control has no outgoing link for Ignore.\nvar ignore = {msg:{path:'Ignore'},metadata:metadata,msgType:msgType};\nif (!offline && ts <= Math.max(previous || 0,s[key + 'After'] || 0)) return ignore;\nif (!enabled) s.armed = false;\n\nvar path = 'Hold';\nvar physical = msg.simulated === false && (msg.mode === 'auto' || msg.mode === 'manual') &&\n  (msg.pump === 0 || msg.pump === 1) && (msg.fan === 0 || msg.fan === 1);\nif (offline || expired || (a && !physical)) {\n  // Ignore queued observations collected before this break in continuity.\n  s[key + 'After'] = now;\n  s.fanPreview = 'hold';\n  if (a) {\n    s.armed = false;\n    s.locked = true;\n    s.mode = 'unknown';\n    s.pumpPreview = 'hold';\n    delete s.seq;\n  } else delete s.indoorSince;\n} else if (!a) {\n  if (!s.indoorSince) s.indoorSince = ts;\n  path = 'Ventilation';\n} else {\n  if (metadata.seq && JSON.parse(metadata.seq).ts > ts) return ignore;\n  if (s.seq >= msg.seq && msg.mode !== 'manual') return ignore;\n  if (msg.mode === 'manual') {\n    if (s.mode !== 'manual' || !s.armed && enabled || s.seq >= msg.seq) s.manualSince = ts;\n    s.armed = enabled && now - ts < 1000;\n    s.fanPreview = 'hold';\n  } else if (s.mode !== 'auto') {\n    s.autoSince = ts;\n    if (s.mode === 'manual') {\n      s.locked = false;\n      delete s.pump;\n      delete s.fan;\n    }\n  }\n  s.mode = msg.mode;\n  s.demo = metadata.maxAge === '5000';\n  path = 'Irrigation';\n}\n// Only Node A can confirm the observed actuator state.\nfunction feedback(load) {\n  var p = s[load];\n  if (!p || (p.status !== 'pending' && p.status !== 'unconfirmed')) return;\n  if (path === 'Irrigation' && ts > p.sent && msg[load] === p.target) {\n    p.status = now - p.sent <= 5000 ? 'confirmed' : 'late';\n  } else if (now - p.sent >= 5000) p.status = 'unconfirmed';\n}\nfeedback('pump');\nfeedback('fan');\nreturn {msg:{path:path,state:s,before:before,sample:msg,key:key},metadata:metadata,msgType:msgType};",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 2930,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "Select control",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "return [msg.path];",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 3210,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Water Zone 1",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var s = msg.state, t = msg.sample;\nvar low = Number((metadata.shared_soil_min || '').trim() || NaN);\nvar high = Number((metadata.shared_soil_max || '').trim() || NaN);\nvar limits = low >= 0 && low < high && high <= 100;\nvar demo = t.demo_soil_pct;\nvar soil = null;\nif (typeof demo === 'number' && demo % 1 === 0 && demo >= 0 && demo <= 100) soil = demo;\nif (demo === -1 && t.soil_valid === true && t.soil_in_air !== true) soil = t.soil_moisture;\nvar valid = limits && typeof soil === 'number' && soil >= 0 && soil <= 100;\nvar water = t.water_level_valid === true && t.tank_water_available === true;\nif (valid && soil >= high && t.pump === 0 && Date.now() - Number(metadata.ts) < 1000) {\n  s.locked = false;\n  if (s.pump && s.pump.target === 1) delete s.pump;\n}\nif (s.mode === 'auto') {\n  if (t.pump === 1) {\n    s.locked = true;\n    if (!water || !valid || soil >= high) msg.target = 0;\n  } else if (valid && soil < low && water && !s.locked) msg.target = 1;\n}\nreturn {msg:msg,metadata:metadata,msgType:msgType};",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 3490,
+          "layoutY": 100
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Ventilate from B",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var temp = msg.sample.temperature;\nvar max = Number((metadata.shared_temp_max || '').trim() || NaN);\nvar now = Date.now(), age = msg.state.demo ? 5000 : 15000;\nfunction latest(key) {\n  var kv = JSON.parse(metadata[key] || '{}');\n  if (kv.ts <= now && now - kv.ts <= age) return kv;\n  return {};\n}\nvar mode = latest('mode'), fan = latest('fan'), sim = latest('simulated');\nvar first = Math.min(mode.ts,fan.ts,sim.ts), last = Math.max(mode.ts,fan.ts,sim.ts);\nvar ok = msg.state.mode === 'auto' && mode.value === 'auto' && String(sim.value) === 'false' &&\n  last - first <= 2000 && first >= msg.state.autoSince - 2000;\nif (ok && typeof temp === 'number' && temp >= -40 && temp <= 85 && max >= -40 && max <= 85) {\n  msg.until = first + age;\n  if (temp > max && String(fan.value) === '0' && Number(metadata.ts) - msg.state.indoorSince >= 500) msg.target = 1;\n  if (temp <= max - 2 && String(fan.value) === '1') msg.target = 0;\n}\nreturn {msg:msg,metadata:metadata,msgType:msgType};",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 3490,
+          "layoutY": 500
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Lock and track changes",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var s = msg.state, key = msg.key, prev = s[key];\nvar now = Date.now(), ts = Number(metadata.ts), on = msg.target === 1;\nvar md = {scope:'SERVER_SCOPE',notifyDevice:'false'};\nvar expiry = Math.min(now + 3000,ts + Number(metadata.maxAge),msg.until || Infinity);\nif (on) {\n    var maxDelay = key === 'fan' ? 5000 : 1000;\n    expiry = Math.min(expiry, ts + maxDelay);\n}\nif (msg.path !== 'Hold') {\n  var demand = on || msg.target === 0;\n  s[key + 'Preview'] = demand ? (on ? 'ON' : 'OFF') : 'hold';\n  var duplicate = prev && prev.target === msg.target &&\n    (on ? prev.status === 'pending' || prev.status === 'unconfirmed' : prev.status === 'pending' && now - prev.sent < 5000);\n  var ready = !on || ts - s.manualSince >= 500;\n  if (demand && ready && !duplicate && s.armed && s.mode === 'auto' && expiry > now) {\n    if (key === 'pump' && on) s.locked = true;\n    s[key] = {target:msg.target,status:'pending',sent:now};\n    md.ghKey = key;\n    md.ghTarget = String(msg.target);\n    md.ghExpires = String(expiry);\n  }\n}\nif (JSON.stringify(s) === msg.before) {\n  return {msg:{unchanged:true},metadata:md,msgType:msgType};\n}\nif (key === 'pump') {\n  s.aSince = ts;\n  if (msg.path === 'Irrigation') s.seq = msg.sample.seq;\n} else s.bSince = ts;\nreturn {msg:{gh_control:JSON.stringify(s)},metadata:md,msgType:'POST_ATTRIBUTES_REQUEST'};",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 3770,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Control changed?",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "return typeof msg.gh_control === 'string' && msgType === 'POST_ATTRIBUTES_REQUEST';",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 4050,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode",
+        "name": "Save changes on A",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "configuration": {
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          },
+          "scope": "SERVER_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": true
+        },
+        "additionalInfo": {
+          "layoutX": 4330,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "Check action",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var s = JSON.parse(msg.gh_control);\nvar routes = [];\nif (metadata.ghKey) routes.push('Dispatch');\nif ((s.pump && s.pump.status === 'unconfirmed') || (s.fan && s.fan.status === 'unconfirmed')) routes.push('Check');\nreturn routes.length ? routes : ['Ignore'];",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 4610,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.metadata.TbGetAttributesNode",
+        "name": "Recheck live permission",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "configuration": {
+          "clientAttributeNames": [],
+          "sharedAttributeNames": [],
+          "serverAttributeNames": [
+            "active",
+            "gh_rpc_enabled"
+          ],
+          "latestTsKeyNames": [],
+          "tellFailureIfAbsent": false,
+          "getLatestValueWithTs": true,
+          "fetchTo": "METADATA"
+        },
+        "additionalInfo": {
+          "layoutX": 4890,
+          "layoutY": 190
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "RPC still allowed?",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "return metadata.ss_gh_rpc_enabled === 'true' && metadata.ss_active === 'true' &&\n  (metadata.ghKey === 'pump' || metadata.ghKey === 'fan') &&\n  (metadata.ghTarget === '0' || metadata.ghTarget === '1') &&\n  Number(metadata.ghExpires) > Date.now();",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 5170,
+          "layoutY": 190
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Build one-way RPC",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var pump = metadata.ghKey === 'pump';\nvar params = {on:metadata.ghTarget === '1',source:'rule'};\nif (pump && params.on) params.duration_s = 10;\nreturn {msg:{method:pump ? 'setPump' : 'setFan',params:params},\n  metadata:{oneway:'true',persistent:'false',retries:'0',expirationTime:metadata.ghExpires},\n  msgType:'POST_TELEMETRY_REQUEST'};",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 5450,
+          "layoutY": 190
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "Node A only",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "timeoutInSeconds": 3
+        },
+        "additionalInfo": {
+          "layoutX": 5730,
+          "layoutY": 190
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbLogNode",
+        "name": "Check control feedback",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "return 'Greenhouse: check gh_control on gh-node-a for missing feedback or dispatch errors.';",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "layoutX": 6010,
+          "layoutY": 390
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "True"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 2,
+        "type": "True"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 3,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 4,
+        "type": "Soil"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 6,
+        "type": "Node B"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 10,
+        "type": "Node A"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 5,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 6,
+        "toIndex": 7,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 7,
+        "toIndex": 8,
+        "type": "True"
+      },
+      {
+        "fromIndex": 8,
+        "toIndex": 9,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 10,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 11,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 11,
+        "toIndex": 12,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 12,
+        "toIndex": 13,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 14,
+        "type": "Irrigation"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 15,
+        "type": "Ventilation"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 16,
+        "type": "Hold"
+      },
+      {
+        "fromIndex": 14,
+        "toIndex": 16,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 15,
+        "toIndex": 16,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 16,
+        "toIndex": 17,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 17,
+        "toIndex": 18,
+        "type": "True"
+      },
+      {
+        "fromIndex": 18,
+        "toIndex": 19,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 19,
+        "toIndex": 20,
+        "type": "Dispatch"
+      },
+      {
+        "fromIndex": 19,
+        "toIndex": 24,
+        "type": "Check"
+      },
+      {
+        "fromIndex": 20,
+        "toIndex": 21,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 21,
+        "toIndex": 22,
+        "type": "True"
+      },
+      {
+        "fromIndex": 22,
+        "toIndex": 23,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 23,
+        "toIndex": 24,
+        "type": "Failure"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}

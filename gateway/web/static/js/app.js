@@ -106,15 +106,17 @@ function render() {
   Array.from(meter.children).forEach((s, i) =>
     s.classList.toggle('filled', i < Math.round((A.water_level_pct || 0) * 0.4)),
   )
-  reading('soilA', A.soil_moisture, '%', 0)
-  $('rawA').textContent = [
-    A.soil_in_air ? t('dry') : A.soil_valid ? '' : t('missing'),
-    A.soil_raw == null ? '' : 'ADC ' + A.soil_raw,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  reading('soilB', B.soil_raw, 'ADC', 0)
-  $('rawB').textContent = t(B.soil_raw == null ? 'missing' : 'uncalibrated')
+  for (const [zone, data] of [['A', A], ['B', B]]) {
+    reading('soil' + zone, data.soil_moisture, '%', 0)
+    let note = ''
+    if (data.soil_in_air) note = t('dry')
+    else if (data.soil_raw == null) note = t('missing')
+    else if (!data.soil_valid) note = t('outOfRange')
+    else if (zone === 'B') note = t('estimated')
+    $('raw' + zone).textContent = [note, data.soil_raw == null ? '' : 'ADC ' + data.soil_raw]
+      .filter(Boolean)
+      .join(' · ')
+  }
   $('live').innerHTML = active
     ? icon('signal') + t(A.simulated ? 'bench' : 'live')
     : t(connected ? a.status : 'unknown')
